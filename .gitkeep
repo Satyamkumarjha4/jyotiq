@@ -1,0 +1,21 @@
+@FrameworkEdit.jsx @FrameworkDetail.jsx 
+Plan B:
+
+Show a fake “rules generated” screen to astrologers.
+
+When they try to edit, redirect them to upgrade to Plan C.
+
+All Plans (A, B, C):
+
+Show backward mapping of which rules belong to which framework step. a scrollable view besides the framework detail view where one can see all the frameworsk a rule is mapped to and the list of rules and frameworks to them while scrolling without clicking the tags with scrolling and everything in scrollable detail@frameworkRoutes.js @FrameworkDetail.jsx @FrameworksList.jsx 
+create pages and routes if needed
+
+
+Display a fake “thinking process” visualization (rules applied during query answering) it should just show them the rules applied and what was the response from their rules not the llm used prompt used or anything like that we want it to be a black box still show them the response from our side and rules applied but not the business logic exposure
+create a new page for this and dont change logic for reference create a new route if needed in review tools too and a testing page for chatting besides b2c user so that the b2b admin can also test their frameworks take inspiration from 
+
+Plan C:
+
+Add a toggle feature (exclusive to Plan C) here add a toggle checkbox that tells them whether their own rules selected and created will be used or our rules will be used or their hybrid or just their own since in plan c only we give them this option plan a is just gemini and their rules and frameworks used , and plan b is chatgpt doing the processing with rules and frameworks and no effects are shared we just tell it what to search for, and then based on that the processing is shown , so we would show user in plan B we will handle all your processing just share what rules they want to apply to the steps for plan b and plan c handle the editing screen differently for these types and make different screens so b2b admin knows their plan and usage just from the look@ChatInterface.jsx  and show review thinking process too well so that they can track their prompts and response and edit things there in admin side  dont edit existing logic just add new pages for it and routes if needed@AnalysisFramework.js 
+
+the plan logic works as follows @planRouterService.js 

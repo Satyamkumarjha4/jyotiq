@@ -1,0 +1,9 @@
+{"Planet":"Sun","Longitude":"4.80","Nakshatra":"Chitra","Planet_Tara":"Pratyak (Obstacles)","Nakshatra_Start":"10-10-2025 20:38","Nakshatra_End":"24-10-2025 06:38","Zodiac_Sign":"Libra","Nakshatra_Degree":"11.47"}
+{"Planet":"Moon","Longitude":"11.96","Nakshatra":"Swati","Planet_Tara":"Saadhana (Achievement)","Nakshatra_Start":"21-10-2025 23:38","Nakshatra_End":"23-10-2025 01:38","Zodiac_Sign":"Libra","Nakshatra_Degree":"5.29"}
+{"Planet":"Mercury","Longitude":"27.38","Nakshatra":"Vishakha","Planet_Tara":"Naidhana (Death)","Nakshatra_Start":"16-10-2025 19:38","Nakshatra_End":"27-10-2025 08:38","Zodiac_Sign":"Libra","Nakshatra_Degree":"7.38"}
+{"Planet":"Venus","Longitude":"16.08","Nakshatra":"Hasta","Planet_Tara":"Kshema (Well-being)","Nakshatra_Start":"17-10-2025 12:38","Nakshatra_End":"28-10-2025 04:38","Zodiac_Sign":"Virgo","Nakshatra_Degree":"6.08"}
+{"Planet":"Mars","Longitude":"26.29","Nakshatra":"Vishakha","Planet_Tara":"Naidhana (Death)","Nakshatra_Start":"13-10-2025 09:38","Nakshatra_End":"01-11-2025 07:38","Zodiac_Sign":"Libra","Nakshatra_Degree":"6.29"}
+{"Planet":"Jupiter","Longitude":"0.25","Nakshatra":"Punarvasu","Planet_Tara":"Naidhana (Death)","Nakshatra_Start":"13-08-2025 05:38","Nakshatra_End":"18-06-2026 20:38","Zodiac_Sign":"Cancer","Nakshatra_Degree":"10.25"}
+{"Planet":"Saturn","Longitude":"2.09","Nakshatra":"Purva Bhadrapada","Planet_Tara":"Naidhana (Death)","Nakshatra_Start":"04-10-2025 00:38","Nakshatra_End":"20-01-2026 09:38","Zodiac_Sign":"Pisces","Nakshatra_Degree":"12.09"}
+{"Planet":"Rahu","Longitude":"21.70","Nakshatra":"Purva Bhadrapada","Planet_Tara":"Naidhana (Death)","Nakshatra_Start":"16-03-2025 22:38","Nakshatra_End":"23-11-2025 12:38","Zodiac_Sign":"Aquarius","Nakshatra_Degree":"1.70"}
+{"Planet":"Ketu","Longitude":"21.70","Nakshatra":"Purva Phalguni","Planet_Tara":"Sampat (Wealth)","Nakshatra_Start":"20-07-2025 18:38","Nakshatra_End":"29-03-2026 08:38","Zodiac_Sign":"Leo","Nakshatra_Degree":"8.37"}
