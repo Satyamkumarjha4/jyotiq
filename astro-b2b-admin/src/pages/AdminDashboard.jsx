@@ -280,8 +280,8 @@ const AdminDashboard = () => {
       <CardContent sx={{ p: 1.5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-              <Typography variant="h5" component="div" sx={{ fontWeight: 600, mb: 0.5, color: theme.palette[color].main, fontSize: { xs: '1.1rem', sm: '1.3rem' } }}>
+            <div style={{ display: 'flex',  alignItems: 'center' }}>
+              <Typography variant="h5" component="div" sx={{ fontWeight: 600, color: theme.palette[color].main, fontSize: { xs: '1.1rem', sm: '1.3rem' } }}>
                 {value}
               </Typography>
               <Avatar

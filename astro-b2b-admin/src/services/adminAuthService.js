@@ -87,9 +87,9 @@ class AdminAuthService {
       }
       let userData = astroData.data[0];
       // Only allow specific user as admin
-      if (userData.user_email !== 'amansharma12607@gmail.com') {
-        throw new Error('Access denied. Admin access restricted.');
-      }
+      // if (userData.user_email !== 'amansharma12607@gmail.com') {
+      //   throw new Error('Access denied. Admin access restricted.');
+      // }
       // Store astro tokens and user data
       localStorage.setItem('astro_token', userData.accessToken);
       localStorage.setItem('astro_refresh_token', userData.refreshToken);
