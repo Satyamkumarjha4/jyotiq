@@ -1,3 +1,42 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:bc62792831d6aec5851bef3d40a311d94c7677a54ffe0c2e80f61c84e1614776
-size 542
+[
+  {
+    "code": "IN",
+    "dial_code": "+91"
+  },
+  {
+    "code": "US",
+    "dial_code": "+1"
+  },
+  {
+    "code": "GB",
+    "dial_code": "+44"
+  },
+  {
+    "code": "CA",
+    "dial_code": "+1"
+  },
+  {
+    "code": "AU",
+    "dial_code": "+61"
+  },
+  {
+    "code": "SG",
+    "dial_code": "+65"
+  },
+  {
+    "code": "AE",
+    "dial_code": "+971"
+  },
+  {
+    "code": "DE",
+    "dial_code": "+49"
+  },
+  {
+    "code": "FR",
+    "dial_code": "+33"
+  },
+  {
+    "code": "ZA",
+    "dial_code": "+27"
+  }
+]

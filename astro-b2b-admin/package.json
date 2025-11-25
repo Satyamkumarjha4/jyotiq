@@ -1,3 +1,45 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:93fb7ce3606b9dfe4bf413e135a844c70eed56e3b9123d032f33f7e52559aa7b
-size 1340
+{
+  "name": "astro-b2b-admin",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@emailjs/browser": "^4.4.1",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^7.3.1",
+    "@mui/lab": "^7.0.0",
+    "@mui/material": "^7.3.1",
+    "@mui/x-data-grid": "^8.10.2",
+    "@mui/x-date-pickers": "^8.10.2",
+    "axios": "^1.11.0",
+    "lucide-react": "^0.542.0",
+    "react": "^19.1.1",
+    "react-datepicker": "^8.7.0",
+    "react-dom": "^19.1.1",
+    "react-dropzone": "^14.3.8",
+    "react-fast-marquee": "^1.6.5",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.8.2",
+    "react-syntax-highlighter": "^15.6.6",
+    "recharts": "^3.1.2",
+    "socket.io-client": "^4.8.1",
+    "typewriter-effect": "^2.22.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.11",
+    "@types/react-dom": "^19.1.8",
+    "@vitejs/plugin-react": "^5.0.1",
+    "eslint": "^9.34.0",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.20",
+    "vite": "^7.1.3"
+  }
+}
