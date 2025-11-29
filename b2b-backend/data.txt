@@ -1,3 +1,135 @@
 Birth Chart (Rashi):
-{"ascendant":{"name":"Ascendant","sign":"Libra","position":6.26,"house":1},"planets":[{"name":"Sun","sign":"Sagittarius","position":29.04,"house":3,"nakshatra":"Uttara Ashadha","aspects":[9],"owned_sign_houses":[11]},{"name":"Moon","sign":"Virgo","position":11.69,"house":12,"nakshatra":"Hasta","aspects":[6],"owned_sign_houses":[10]},{"name":"Mercury","sign":"Sagittarius","position":5.57,"house":3,"nakshatra":"Mula","aspects":[9],"owned_sign_houses":[9,12]},{"name":"Venus","sign":"Aquarius","position":4.99,"house":5,"nakshatra":"Dhanishta","aspects":[11],"owned_sign_houses":[8,1]},{"name":"Mars","sign":"Pisces","position":23.13,"house":6,"nakshatra":"Revati","aspects":[12,9,1],"owned_sign_houses":[7,2]},{"name":"Jupiter","sign":"Leo","position":24.84,"house":11,"nakshatra":"Purva Phalguni","aspects":[5,3,7],"owned_sign_houses":[3,6]},{"name":"Saturn","sign":"Gemini","position":14.8,"house":9,"nakshatra":"Ardra","aspects":[3,11,6],"owned_sign_houses":[4,5]},{"name":"Rahu","sign":"Aries","position":23.11,"house":7,"nakshatra":"Bharani","aspects":[1,11,3],"owned_sign_houses":[]},{"name":"Ketu","sign":"Libra","position":23.11,"house":1,"nakshatra":"Vishakha","aspects":[],"owned_sign_houses":[]}]}
-
+{
+    "ascendant": {
+        "name": "Ascendant",
+        "sign": "Libra",
+        "position": 6.26,
+        "house": 1
+    },
+    "planets": [
+        {
+            "name": "Sun",
+            "sign": "Sagittarius",
+            "position": 29.04,
+            "house": 3,
+            "nakshatra": "Uttara Ashadha",
+            "aspects": [
+                9
+            ],
+            "owned_sign_houses": [
+                11
+            ]
+        },
+        {
+            "name": "Moon",
+            "sign": "Virgo",
+            "position": 11.69,
+            "house": 12,
+            "nakshatra": "Hasta",
+            "aspects": [
+                6
+            ],
+            "owned_sign_houses": [
+                10
+            ]
+        },
+        {
+            "name": "Mercury",
+            "sign": "Sagittarius",
+            "position": 5.57,
+            "house": 3,
+            "nakshatra": "Mula",
+            "aspects": [
+                9
+            ],
+            "owned_sign_houses": [
+                9,
+                12
+            ]
+        },
+        {
+            "name": "Venus",
+            "sign": "Aquarius",
+            "position": 4.99,
+            "house": 5,
+            "nakshatra": "Dhanishta",
+            "aspects": [
+                11
+            ],
+            "owned_sign_houses": [
+                8,
+                1
+            ]
+        },
+        {
+            "name": "Mars",
+            "sign": "Pisces",
+            "position": 23.13,
+            "house": 6,
+            "nakshatra": "Revati",
+            "aspects": [
+                12,
+                9,
+                1
+            ],
+            "owned_sign_houses": [
+                7,
+                2
+            ]
+        },
+        {
+            "name": "Jupiter",
+            "sign": "Leo",
+            "position": 24.84,
+            "house": 11,
+            "nakshatra": "Purva Phalguni",
+            "aspects": [
+                5,
+                3,
+                7
+            ],
+            "owned_sign_houses": [
+                3,
+                6
+            ]
+        },
+        {
+            "name": "Saturn",
+            "sign": "Gemini",
+            "position": 14.8,
+            "house": 9,
+            "nakshatra": "Ardra",
+            "aspects": [
+                3,
+                11,
+                6
+            ],
+            "owned_sign_houses": [
+                4,
+                5
+            ]
+        },
+        {
+            "name": "Rahu",
+            "sign": "Aries",
+            "position": 23.11,
+            "house": 7,
+            "nakshatra": "Bharani",
+            "aspects": [
+                1,
+                11,
+                3
+            ],
+            "owned_sign_houses": []
+        },
+        {
+            "name": "Ketu",
+            "sign": "Libra",
+            "position": 23.11,
+            "house": 1,
+            "nakshatra": "Vishakha",
+            "aspects": [],
+            "owned_sign_houses": []
+        }
+    ]
+}
