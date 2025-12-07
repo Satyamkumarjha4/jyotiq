@@ -2,6 +2,7 @@
   "name": "n1_astro_collector",
   "version": "1.0.0",
   "main": "schema.js",
+  "type": "commonjs",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node server.js",
@@ -15,10 +16,12 @@
   "author": "",
   "license": "ISC",
   "description": "",
+  "prisma": {"schema": "sql/prisma/schema.prisma"},
   "dependencies": {
     "@google/genai": "^0.8.0",
     "@google/generative-ai": "^0.24.0",
     "@pinecone-database/pinecone": "^6.1.0",
+    "@prisma/client": "^7.1.0",
     "@xenova/transformers": "^2.17.2",
     "adm-zip": "^0.5.16",
     "axios": "^1.8.4",
@@ -36,6 +39,7 @@
     "openai": "^4.104.0",
     "path": "^0.12.7",
     "pdfkit": "^0.17.1",
+    "prisma": "^7.1.0",
     "razorpay": "^2.9.6",
     "socket.io": "^4.8.1",
     "util": "^0.12.5"

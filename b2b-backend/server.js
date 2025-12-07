@@ -22,6 +22,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const adminReviewRoutes = require('./routes/adminReviewRoutes');
 // Import LLM service for initialization
 const { initGeminiApi } = require('./services/llmService');
+const {test} = require("./test/connection")
 
 // In server.js
 const chatRoutes = require('./routes/chatRoutes');
@@ -77,6 +78,16 @@ app.use('/api/thinking-process', thinkingProcessRoutes);
 app.use('/api/evaluation', evaluationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/reviews', adminReviewRoutes);
+
+app.get('/connect', async (req, res) => {
+  try {
+    const result = await test();
+    res.status(200).json({ message: 'Database connection successful', result });
+  } catch (error) {
+    console.error('Database connection error:', error);
+    res.status(500).json({ error: 'Database connection failed' });
+  }
+});
 
 // Add migration API route
 app.post('/api/migrate-frameworks', async (req, res) => { 

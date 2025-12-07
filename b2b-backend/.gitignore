@@ -1,2 +1,3 @@
 pptx-files
 *.env.example
+*/generated/prisma

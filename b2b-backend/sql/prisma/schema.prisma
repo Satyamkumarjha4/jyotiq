@@ -1,0 +1,1848 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model admin_access_main_service {
+  id                               BigInt                             @id @default(autoincrement())
+  name                             String                             @unique(map: "name") @db.VarChar(100)
+  description                      String?                            @db.LongText
+  created_at                       DateTime                           @db.DateTime(6)
+  updated_at                       DateTime                           @db.DateTime(6)
+  admin_access_sub_service         admin_access_sub_service[]
+  admin_access_user_service_access admin_access_user_service_access[]
+}
+
+model admin_access_sub_service {
+  id                               BigInt                             @id @default(autoincrement())
+  name                             String                             @db.VarChar(100)
+  description                      String?                            @db.LongText
+  created_at                       DateTime                           @db.DateTime(6)
+  updated_at                       DateTime                           @db.DateTime(6)
+  service_id                       BigInt
+  admin_access_main_service        admin_access_main_service          @relation(fields: [service_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_access_sub_ser_service_id_cf7568ee_fk_admin_acc")
+  admin_access_user_service_access admin_access_user_service_access[]
+
+  @@index([service_id], map: "admin_access_sub_ser_service_id_cf7568ee_fk_admin_acc")
+}
+
+model admin_access_user_service_access {
+  id                        BigInt                     @id @default(autoincrement())
+  role                      String                     @db.VarChar(20)
+  status                    String                     @db.VarChar(1)
+  created_at                DateTime                   @db.DateTime(6)
+  updated_at                DateTime                   @db.DateTime(6)
+  service_id                BigInt?
+  sub_service_id            BigInt?
+  user_id                   BigInt
+  admin_access_main_service admin_access_main_service? @relation(fields: [service_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_access_user_se_service_id_2eae4ac7_fk_admin_acc")
+  admin_access_sub_service  admin_access_sub_service?  @relation(fields: [sub_service_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_access_user_se_sub_service_id_c8212409_fk_admin_acc")
+  sso_user_table            sso_user_table             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_access_user_se_user_id_8cbab718_fk_sso_user_")
+
+  @@index([service_id], map: "admin_access_user_se_service_id_2eae4ac7_fk_admin_acc")
+  @@index([sub_service_id], map: "admin_access_user_se_sub_service_id_c8212409_fk_admin_acc")
+  @@index([user_id], map: "admin_access_user_se_user_id_8cbab718_fk_sso_user_")
+}
+
+model admin_notification_schedule_users {
+  id                           BigInt                       @id @default(autoincrement())
+  schedule_id                  Int
+  user_id                      Int
+  admin_notification_scheduler admin_notification_scheduler @relation(fields: [schedule_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_notification_s_schedule_id_502f996e_fk_admin_not")
+  sso_login                    sso_login                    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_notification_s_user_id_9345bfae_fk_sso_login")
+
+  @@index([schedule_id], map: "admin_notification_s_schedule_id_502f996e_fk_admin_not")
+  @@index([user_id], map: "admin_notification_s_user_id_9345bfae_fk_sso_login")
+}
+
+model admin_notification_scheduler {
+  id                                Int                                 @id @default(autoincrement())
+  title                             String                              @db.VarChar(200)
+  body                              String                              @db.LongText
+  user_selection_type               String                              @db.VarChar(20)
+  frequency                         String                              @db.VarChar(20)
+  scheduled_time                    DateTime?                           @db.Time(6)
+  start_date                        DateTime?                           @db.Date
+  end_date                          DateTime?                           @db.Date
+  specific_dates                    Json?
+  status                            String                              @db.VarChar(20)
+  created_at                        DateTime                            @db.DateTime(6)
+  created_by                        String                              @db.VarChar(100)
+  celery_task_id                    String?                             @db.VarChar(100)
+  last_sent                         DateTime?                           @db.DateTime(6)
+  next_run                          DateTime?                           @db.DateTime(6)
+  admin_notification_schedule_users admin_notification_schedule_users[]
+  admin_notification_scheduler_logs admin_notification_scheduler_logs[]
+}
+
+model admin_notification_scheduler_logs {
+  id                           Int                          @id @default(autoincrement())
+  fcm_token                    String                       @db.VarChar(800)
+  status                       String                       @db.VarChar(20)
+  sent_at                      DateTime                     @db.DateTime(6)
+  error_message                String?                      @db.LongText
+  schedule_id                  Int
+  user_id                      Int
+  admin_notification_scheduler admin_notification_scheduler @relation(fields: [schedule_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_notification_s_schedule_id_a2545740_fk_admin_not")
+  sso_login                    sso_login                    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "admin_notification_s_user_id_0144948c_fk_sso_login")
+
+  @@index([schedule_id], map: "admin_notification_s_schedule_id_a2545740_fk_admin_not")
+  @@index([user_id], map: "admin_notification_s_user_id_0144948c_fk_sso_login")
+}
+
+model aks_entitlement_mapping {
+  pk_id         BigInt  @id @default(autoincrement())
+  fk_plan_id    BigInt?
+  fk_service_id BigInt?
+}
+
+model aks_mobileapp_version {
+  v_id               Int      @id @default(autoincrement())
+  statusvalue        String?  @db.VarChar(20)
+  current_version    String?  @db.VarChar(20)
+  old_version        String?  @db.VarChar(20)
+  deprecated_version String?  @db.VarChar(20)
+  version_type       String?  @db.VarChar(20)
+  service_type       String?  @db.VarChar(20)
+  updated_at         DateTime @db.DateTime(6)
+}
+
+model aks_module {
+  pk_module_id    BigInt  @id @default(autoincrement())
+  module_name     String? @db.VarChar(50)
+  module_desc     String? @db.LongText
+  module_price    Float?
+  module_duration String? @db.VarChar(10)
+  country_code    String? @db.VarChar(10)
+  is_active       Int
+  currency        String? @db.VarChar(20)
+  module_url      String? @db.VarChar(200)
+  icon            String? @db.VarChar(200)
+}
+
+model aks_service {
+  pk_service_id            BigInt  @id @default(autoincrement())
+  service_code             String? @db.VarChar(20)
+  service_name             String? @db.VarChar(50)
+  service_desc             String? @db.LongText
+  country_code             String? @db.VarChar(10)
+  is_active                Int
+  service_price            Int
+  service_discounted_price Int
+  service_discount         Int
+  service_url              String? @db.VarChar(200)
+  icon                     String? @db.VarChar(200)
+}
+
+model aks_subscription {
+  pk_subscription_id                   BigInt    @id @default(autoincrement())
+  fk_plan_id                           Int
+  is_active                            Int
+  start_date                           DateTime? @db.DateTime(6)
+  end_date                             DateTime? @db.DateTime(6)
+  expired_on                           DateTime? @db.DateTime(6)
+  remaining_days                       Int?
+  purchased_on                         DateTime? @db.DateTime(6)
+  billing_cycle                        String?   @db.VarChar(20)
+  subscription_type                    String?   @db.VarChar(200)
+  is_trial                             String    @db.VarChar(200)
+  remark                               String?   @db.VarChar(200)
+  payment_status                       String?   @db.VarChar(200)
+  fcm_token                            String?   @db.VarChar(200)
+  hora_notifications_enabled           Boolean
+  good_bad_times_notifications_enabled Boolean
+  user_plan_remaining_credits          Decimal?  @db.Decimal(15, 2)
+  remaining_consultancy                Int?
+  seven_day_email_sent                 Boolean
+  three_day_email_sent                 Boolean
+  one_day_email_sent                   Boolean
+  expiry_morning_email_sent            Boolean
+  expiry_afternoon_email_sent          Boolean
+  fk_user_id                           Int
+  sso_login                            sso_login @relation(fields: [fk_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "aks_subscription_fk_user_id_cdc49e8a_fk_sso_login_id")
+
+  @@index([fk_user_id], map: "aks_subscription_fk_user_id_cdc49e8a_fk_sso_login_id")
+}
+
+model articles_list {
+  pk_article_id             Int     @id @default(autoincrement())
+  article_name              String  @db.VarChar(255)
+  article_name_hindi        String? @db.VarChar(255)
+  article_description       String  @db.VarChar(800)
+  article_description_hindi String? @db.VarChar(3000)
+  image_url                 String? @db.VarChar(2083)
+}
+
+model astrologer_chat {
+  id                 BigInt             @id @default(autoincrement())
+  message            String             @db.LongText
+  sender_type        String             @db.VarChar(10)
+  is_read            Boolean
+  created_at         DateTime           @db.DateTime(6)
+  astrologer_id      Int
+  user_id            Int
+  astrologer_details astrologer_details @relation(fields: [astrologer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "astrologer_chat_astrologer_id_c3fef087_fk_astrologer_details_id")
+  sso_login          sso_login          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "astrologer_chat_user_id_06521dc2_fk_sso_login_id")
+
+  @@index([astrologer_id], map: "astrologer__astrolo_532036_idx")
+  @@index([created_at], map: "astrologer__created_ddee71_idx")
+  @@index([user_id], map: "astrologer__user_id_4ec432_idx")
+}
+
+model astrologer_details {
+  parentAccountId           String                      @unique(map: "parentAccountId") @db.VarChar(50)
+  id                        Int                         @id @default(autoincrement())
+  name                      String                      @db.VarChar(100)
+  email                     String                      @db.VarChar(255)
+  is_active                 Boolean
+  mobile_no                 String                      @db.VarChar(15)
+  country_code              String                      @db.VarChar(10)
+  gender                    String?                     @db.VarChar(20)
+  dob                       DateTime?                   @db.Date
+  image_url                 String?                     @db.VarChar(1000)
+  consultant_type           String?                     @db.VarChar(500)
+  languages                 Json?
+  rate_per_minute           Decimal?                    @db.Decimal(10, 2)
+  rate_per_chat             Decimal?                    @db.Decimal(10, 2)
+  service_specializations   Json?
+  street_address            String?                     @db.LongText
+  city                      String?                     @db.VarChar(100)
+  state                     String?                     @db.VarChar(100)
+  country                   String?                     @db.VarChar(100)
+  pincode                   String?                     @db.VarChar(10)
+  years_of_experience       String?                     @db.VarChar(100)
+  bio                       String?                     @db.LongText
+  aadhaar_number            String?                     @db.VarChar(12)
+  aadhaar_front_url         String?                     @db.VarChar(2000)
+  aadhaar_back_url          String?                     @db.VarChar(2000)
+  pan_front_url             String?                     @db.VarChar(2000)
+  pan_number                String?                     @db.VarChar(10)
+  teams_consultation_link   String?                     @db.VarChar(254)
+  astrologer_chat           astrologer_chat[]
+  consultation_booking      consultation_booking[]
+  katha_details             katha_details[]
+  muhurat_details           muhurat_details[]
+  ritual_details            ritual_details[]
+  time_slot_for_appointment time_slot_for_appointment[]
+  web_consultation_booking  web_consultation_booking[]
+
+  @@unique([email, mobile_no], map: "astrologer_details_email_mobile_no_df69b9f1_uniq")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model astroraag_festivals_list {
+  id                   BigInt    @id @default(autoincrement())
+  month                String    @db.VarChar(20)
+  name                 String    @db.VarChar(255)
+  description          String    @db.LongText
+  month_name_in_hindi  String?   @db.VarChar(100)
+  name_in_hindi        String?   @db.VarChar(255)
+  description_in_hindi String?   @db.LongText
+  service_type         String    @db.VarChar(20)
+  service_id           Int       @db.UnsignedInt
+  from_date            DateTime  @db.Date
+  to_date              DateTime? @db.Date
+  created_at           DateTime  @db.DateTime(6)
+  updated_at           DateTime  @db.DateTime(6)
+}
+
+model auth_group {
+  id                     Int                      @id @default(autoincrement())
+  name                   String                   @unique(map: "name") @db.VarChar(150)
+  auth_group_permissions auth_group_permissions[]
+}
+
+model auth_group_permissions {
+  id              BigInt          @id @default(autoincrement())
+  group_id        Int
+  permission_id   Int
+  auth_permission auth_permission @relation(fields: [permission_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "auth_group_permissio_permission_id_84c5c92e_fk_auth_perm")
+  auth_group      auth_group      @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "auth_group_permissions_group_id_b120cbf9_fk_auth_group_id")
+
+  @@unique([group_id, permission_id], map: "auth_group_permissions_group_id_permission_id_0cd325b0_uniq")
+  @@index([permission_id], map: "auth_group_permissio_permission_id_84c5c92e_fk_auth_perm")
+}
+
+model auth_permission {
+  id                     Int                      @id @default(autoincrement())
+  name                   String                   @db.VarChar(255)
+  content_type_id        Int
+  codename               String                   @db.VarChar(100)
+  auth_group_permissions auth_group_permissions[]
+  django_content_type    django_content_type      @relation(fields: [content_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "auth_permission_content_type_id_2f476e4b_fk_django_co")
+
+  @@unique([content_type_id, codename], map: "auth_permission_content_type_id_codename_01ab375a_uniq")
+}
+
+model birth_chart_data {
+  id            BigInt    @id @default(autoincrement())
+  birth_date    DateTime  @db.Date
+  birth_time    DateTime  @db.Time(6)
+  birth_place   String    @db.VarChar(100)
+  latitude      Decimal   @db.Decimal(7, 4)
+  longitude     Decimal   @db.Decimal(7, 4)
+  tz_str        String    @db.VarChar(50)
+  tz_num        Decimal   @db.Decimal(4, 1)
+  language      String    @db.VarChar(50)
+  chart_data    Json?
+  navamsa_chart Json?
+  moon_chart    Json?
+  created_at    DateTime  @db.DateTime(6)
+  updated_at    DateTime  @db.DateTime(6)
+  user_id       Int
+  sso_login     sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "birth_chart_data_user_id_6cb3909d_fk_sso_login_id")
+
+  @@index([birth_date, birth_time, birth_place], map: "birth_chart_birth_d_436f0f_idx")
+  @@index([language], map: "birth_chart_languag_a0c441_idx")
+  @@index([user_id], map: "birth_chart_user_id_3cb994_idx")
+}
+
+model chat_pricing {
+  id         BigInt   @id @default(autoincrement())
+  price_inr  Decimal  @db.Decimal(10, 2)
+  price_usd  Decimal  @db.Decimal(10, 2)
+  updated_at DateTime @db.DateTime(6)
+}
+
+model consultancy_service {
+  service_id               Int                        @id @default(autoincrement())
+  service_name             String                     @db.VarChar(255)
+  service_name_hindi       String                     @db.VarChar(255)
+  description              String?                    @db.LongText
+  image_url                String                     @db.VarChar(2000)
+  price_30min_inr          Decimal                    @db.Decimal(10, 2)
+  price_60min_inr          Decimal                    @db.Decimal(10, 2)
+  price_90min_inr          Decimal                    @db.Decimal(10, 2)
+  price_120min_inr         Decimal                    @db.Decimal(10, 2)
+  price_30min_usd          Decimal                    @db.Decimal(10, 2)
+  price_60min_usd          Decimal                    @db.Decimal(10, 2)
+  price_90min_usd          Decimal                    @db.Decimal(10, 2)
+  price_120min_usd         Decimal                    @db.Decimal(10, 2)
+  display_price_30min_inr  Decimal?                   @db.Decimal(10, 2)
+  display_price_60min_inr  Decimal?                   @db.Decimal(10, 2)
+  display_price_90min_inr  Decimal?                   @db.Decimal(10, 2)
+  display_price_120min_inr Decimal?                   @db.Decimal(10, 2)
+  display_price_30min_usd  Decimal?                   @db.Decimal(10, 2)
+  display_price_60min_usd  Decimal?                   @db.Decimal(10, 2)
+  display_price_90min_usd  Decimal?                   @db.Decimal(10, 2)
+  display_price_120min_usd Decimal?                   @db.Decimal(10, 2)
+  is_active                Boolean
+  created_at               DateTime                   @db.DateTime(6)
+  updated_at               DateTime                   @db.DateTime(6)
+  available_pandits        Json
+  consultation_booking     consultation_booking[]
+  web_consultation_booking web_consultation_booking[]
+}
+
+model consultation_booking {
+  booking_id          Int                 @id @default(autoincrement())
+  razorpay_order_id   String?             @db.VarChar(100)
+  duration            Int
+  name                String              @db.VarChar(255)
+  email               String              @db.VarChar(254)
+  mobile_no           String              @db.VarChar(15)
+  country_code        String              @db.VarChar(10)
+  gender              String              @db.VarChar(15)
+  birth_date          DateTime            @db.Date
+  birth_time          DateTime            @db.Time(6)
+  birth_country       String              @db.VarChar(255)
+  birth_city          String              @db.VarChar(255)
+  major_events        String?             @db.LongText
+  comments            String?             @db.LongText
+  booking_status      String              @db.VarChar(20)
+  payment_type        String              @db.VarChar(20)
+  price               Decimal             @db.Decimal(10, 2)
+  currency            String              @db.VarChar(10)
+  scheduled_date      DateTime?           @db.Date
+  scheduled_time      String?             @db.VarChar(60)
+  zoom_join_url       String?             @db.VarChar(200)
+  zoom_id             String?             @db.VarChar(100)
+  zoom_password       String?             @db.VarChar(100)
+  is_paid             Boolean
+  created_at          DateTime            @db.DateTime(6)
+  updated_at          DateTime            @db.DateTime(6)
+  astrologer_id       Int
+  service_id          Int
+  user_id_id          Int
+  topup_order_id      Int?
+  astrologer_details  astrologer_details  @relation(fields: [astrologer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "consultation_booking_astrologer_id_8afd0751_fk_astrologe")
+  consultancy_service consultancy_service @relation(fields: [service_id], references: [service_id], onDelete: NoAction, onUpdate: NoAction, map: "consultation_booking_service_id_b6336449_fk_consultan")
+  topup               topup?              @relation(fields: [topup_order_id], references: [order_id], onDelete: NoAction, onUpdate: NoAction, map: "consultation_booking_topup_order_id_182152a6_fk_topup_order_id")
+  sso_login           sso_login           @relation(fields: [user_id_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "consultation_booking_user_id_id_6ccb808d_fk_sso_login_id")
+
+  @@index([astrologer_id], map: "consultation_booking_astrologer_id_8afd0751_fk_astrologe")
+  @@index([service_id], map: "consultation_booking_service_id_b6336449_fk_consultan")
+  @@index([topup_order_id], map: "consultation_booking_topup_order_id_182152a6_fk_topup_order_id")
+  @@index([user_id_id], map: "consultation_booking_user_id_id_6ccb808d_fk_sso_login_id")
+}
+
+model country_state_city {
+  s_no            Int               @id @default(autoincrement())
+  country         String            @db.VarChar(100)
+  state           String?           @db.VarChar(100)
+  city            String            @db.VarChar(100)
+  service_pricing service_pricing[]
+}
+
+model currency_conversion {
+  currency_code   String   @id @db.VarChar(3)
+  country_name    String   @db.VarChar(255)
+  conversion_rate Decimal  @db.Decimal(10, 4)
+  updated_at      DateTime @db.DateTime(6)
+}
+
+model currency_exchange_rate {
+  id         BigInt   @id @default(autoincrement())
+  usd_value  Decimal  @db.Decimal(10, 2)
+  inr_value  Decimal  @db.Decimal(10, 2)
+  created_at DateTime @db.DateTime(6)
+  updated_at DateTime @db.DateTime(6)
+  is_active  Boolean
+}
+
+model dasha_data {
+  id          BigInt    @id @default(autoincrement())
+  moon_sign   String?   @db.VarChar(20)
+  moon_degree Float?
+  dasha_data  Json?
+  created_at  DateTime  @db.DateTime(6)
+  updated_at  DateTime  @db.DateTime(6)
+  user_id     Int
+  sso_login   sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "dasha_data_user_id_75d979ae_fk_sso_login_id")
+
+  @@index([user_id], map: "dasha_data_user_id_f22b11_idx")
+}
+
+model divisional_chart_data {
+  id          BigInt    @id @default(autoincrement())
+  chart_type  String    @db.VarChar(20)
+  language    String    @db.VarChar(10)
+  birth_date  DateTime  @db.Date
+  birth_time  DateTime  @db.Time(6)
+  birth_place String    @db.VarChar(100)
+  latitude    Decimal   @db.Decimal(9, 6)
+  longitude   Decimal   @db.Decimal(9, 6)
+  tz_str      String    @db.VarChar(50)
+  tz_num      Decimal   @db.Decimal(4, 1)
+  chart_data  Json?
+  created_at  DateTime  @db.DateTime(6)
+  updated_at  DateTime  @db.DateTime(6)
+  user_id     Int
+  sso_login   sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "divisional_chart_data_user_id_5a2e20fd_fk_sso_login_id")
+
+  @@unique([user_id, chart_type, language], map: "divisional_chart_data_user_id_chart_type_language_16be6e59_uniq")
+  @@index([birth_date, birth_time], map: "divisional__birth_d_9f8156_idx")
+  @@index([user_id, chart_type], map: "divisional__user_id_602567_idx")
+  @@index([user_id, language], map: "divisional__user_id_aad582_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model django_admin_log {
+  id                  Int                  @id @default(autoincrement())
+  action_time         DateTime             @db.DateTime(6)
+  object_id           String?              @db.LongText
+  object_repr         String               @db.VarChar(200)
+  action_flag         Int                  @db.UnsignedSmallInt
+  change_message      String               @db.LongText
+  content_type_id     Int?
+  user_id             BigInt
+  django_content_type django_content_type? @relation(fields: [content_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_admin_log_content_type_id_c4bce8eb_fk_django_co")
+  sso_user_table      sso_user_table       @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_admin_log_user_id_c564eba6_fk_sso_user_table_id")
+
+  @@index([content_type_id], map: "django_admin_log_content_type_id_c4bce8eb_fk_django_co")
+  @@index([user_id], map: "django_admin_log_user_id_c564eba6_fk_sso_user_table_id")
+}
+
+model django_apscheduler_djangojob {
+  id                                    String                                  @id @db.VarChar(255)
+  next_run_time                         DateTime?                               @db.DateTime(6)
+  job_state                             Bytes
+  django_apscheduler_djangojobexecution django_apscheduler_djangojobexecution[]
+
+  @@index([next_run_time], map: "django_apscheduler_djangojob_next_run_time_2f022619")
+}
+
+model django_apscheduler_djangojobexecution {
+  id                           BigInt                       @id @default(autoincrement())
+  status                       String                       @db.VarChar(50)
+  run_time                     DateTime                     @db.DateTime(6)
+  duration                     Decimal?                     @db.Decimal(15, 2)
+  finished                     Decimal?                     @db.Decimal(15, 2)
+  exception                    String?                      @db.VarChar(1000)
+  traceback                    String?                      @db.LongText
+  job_id                       String                       @db.VarChar(255)
+  django_apscheduler_djangojob django_apscheduler_djangojob @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_apscheduler_djangojobexecution_job_id_daf5090a_fk")
+
+  @@unique([job_id, run_time], map: "unique_job_executions")
+  @@index([run_time], map: "django_apscheduler_djangojobexecution_run_time_16edd96b")
+}
+
+model django_celery_beat_clockedschedule {
+  id                              Int                               @id @default(autoincrement())
+  clocked_time                    DateTime                          @db.DateTime(6)
+  django_celery_beat_periodictask django_celery_beat_periodictask[]
+}
+
+model django_celery_beat_crontabschedule {
+  id                              Int                               @id @default(autoincrement())
+  minute                          String                            @db.VarChar(240)
+  hour                            String                            @db.VarChar(96)
+  day_of_week                     String                            @db.VarChar(64)
+  day_of_month                    String                            @db.VarChar(124)
+  month_of_year                   String                            @db.VarChar(64)
+  timezone                        String                            @db.VarChar(63)
+  django_celery_beat_periodictask django_celery_beat_periodictask[]
+}
+
+model django_celery_beat_intervalschedule {
+  id                              Int                               @id @default(autoincrement())
+  every                           Int
+  period                          String                            @db.VarChar(24)
+  django_celery_beat_periodictask django_celery_beat_periodictask[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model django_celery_beat_periodictask {
+  id                                  Int                                  @id @default(autoincrement())
+  name                                String                               @unique(map: "name") @db.VarChar(200)
+  task                                String                               @db.VarChar(200)
+  args                                String                               @db.LongText
+  kwargs                              String                               @db.LongText
+  queue                               String?                              @db.VarChar(200)
+  exchange                            String?                              @db.VarChar(200)
+  routing_key                         String?                              @db.VarChar(200)
+  expires                             DateTime?                            @db.DateTime(6)
+  enabled                             Boolean
+  last_run_at                         DateTime?                            @db.DateTime(6)
+  total_run_count                     Int                                  @db.UnsignedInt
+  date_changed                        DateTime                             @db.DateTime(6)
+  description                         String                               @db.LongText
+  crontab_id                          Int?
+  interval_id                         Int?
+  solar_id                            Int?
+  one_off                             Boolean
+  start_time                          DateTime?                            @db.DateTime(6)
+  priority                            Int?                                 @db.UnsignedInt
+  headers                             String                               @default(dbgenerated("(_utf8mb4\\'{}\\')")) @db.LongText
+  clocked_id                          Int?
+  expire_seconds                      Int?                                 @db.UnsignedInt
+  django_celery_beat_clockedschedule  django_celery_beat_clockedschedule?  @relation(fields: [clocked_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_celery_beat_p_clocked_id_47a69f82_fk_django_ce")
+  django_celery_beat_crontabschedule  django_celery_beat_crontabschedule?  @relation(fields: [crontab_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_celery_beat_p_crontab_id_d3cba168_fk_django_ce")
+  django_celery_beat_intervalschedule django_celery_beat_intervalschedule? @relation(fields: [interval_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_celery_beat_p_interval_id_a8ca27da_fk_django_ce")
+  django_celery_beat_solarschedule    django_celery_beat_solarschedule?    @relation(fields: [solar_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "django_celery_beat_p_solar_id_a87ce72c_fk_django_ce")
+
+  @@index([clocked_id], map: "django_celery_beat_p_clocked_id_47a69f82_fk_django_ce")
+  @@index([crontab_id], map: "django_celery_beat_p_crontab_id_d3cba168_fk_django_ce")
+  @@index([interval_id], map: "django_celery_beat_p_interval_id_a8ca27da_fk_django_ce")
+  @@index([solar_id], map: "django_celery_beat_p_solar_id_a87ce72c_fk_django_ce")
+}
+
+model django_celery_beat_periodictasks {
+  ident       Int      @id @db.SmallInt
+  last_update DateTime @db.DateTime(6)
+}
+
+model django_celery_beat_solarschedule {
+  id                              Int                               @id @default(autoincrement())
+  event                           String                            @db.VarChar(24)
+  latitude                        Decimal                           @db.Decimal(9, 6)
+  longitude                       Decimal                           @db.Decimal(9, 6)
+  django_celery_beat_periodictask django_celery_beat_periodictask[]
+
+  @@unique([event, latitude, longitude], map: "django_celery_beat_solar_event_latitude_longitude_ba64999a_uniq")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model django_celery_results_chordcounter {
+  id        Int    @id @default(autoincrement())
+  group_id  String @unique(map: "group_id") @db.VarChar(255)
+  sub_tasks String @db.LongText
+  count     Int    @db.UnsignedInt
+}
+
+model django_celery_results_groupresult {
+  id               Int      @id @default(autoincrement())
+  group_id         String   @unique(map: "group_id") @db.VarChar(255)
+  date_created     DateTime @db.DateTime(6)
+  date_done        DateTime @db.DateTime(6)
+  content_type     String   @db.VarChar(128)
+  content_encoding String   @db.VarChar(64)
+  result           String?  @db.LongText
+
+  @@index([date_created], map: "django_cele_date_cr_bd6c1d_idx")
+  @@index([date_done], map: "django_cele_date_do_caae0e_idx")
+}
+
+model django_celery_results_taskresult {
+  id                 Int       @id @default(autoincrement())
+  task_id            String    @unique(map: "task_id") @db.VarChar(255)
+  status             String    @db.VarChar(50)
+  content_type       String    @db.VarChar(128)
+  content_encoding   String    @db.VarChar(64)
+  result             String?   @db.LongText
+  date_done          DateTime  @db.DateTime(6)
+  traceback          String?   @db.LongText
+  meta               String?   @db.LongText
+  task_args          String?   @db.LongText
+  task_kwargs        String?   @db.LongText
+  task_name          String?   @db.VarChar(255)
+  worker             String?   @db.VarChar(100)
+  date_created       DateTime  @db.DateTime(6)
+  periodic_task_name String?   @db.VarChar(255)
+  date_started       DateTime? @db.DateTime(6)
+
+  @@index([date_created], map: "django_cele_date_cr_f04a50_idx")
+  @@index([date_done], map: "django_cele_date_do_f59aad_idx")
+  @@index([periodic_task_name], map: "django_cele_periodi_1993cf_idx")
+  @@index([status], map: "django_cele_status_9b6201_idx")
+  @@index([task_name], map: "django_cele_task_na_08aec9_idx")
+  @@index([worker], map: "django_cele_worker_d54dd8_idx")
+}
+
+model django_content_type {
+  id               Int                @id @default(autoincrement())
+  app_label        String             @db.VarChar(100)
+  model            String             @db.VarChar(100)
+  auth_permission  auth_permission[]
+  django_admin_log django_admin_log[]
+
+  @@unique([app_label, model], map: "django_content_type_app_label_model_76bd3d3b_uniq")
+}
+
+model django_migrations {
+  id      BigInt   @id @default(autoincrement())
+  app     String   @db.VarChar(255)
+  name    String   @db.VarChar(255)
+  applied DateTime @db.DateTime(6)
+}
+
+model django_session {
+  session_key  String   @id @db.VarChar(40)
+  session_data String   @db.LongText
+  expire_date  DateTime @db.DateTime(6)
+
+  @@index([expire_date], map: "django_session_expire_date_a5c62663")
+}
+
+model email_events_list {
+  id                    Int                     @id @default(autoincrement())
+  name                  String                  @unique(map: "name") @db.VarChar(100)
+  description           String?                 @db.LongText
+  is_active             Boolean
+  created_at            DateTime                @db.DateTime(6)
+  updated_at            DateTime                @db.DateTime(6)
+  email_templates       email_templates[]
+  scheduled_emails_list scheduled_emails_list[]
+}
+
+model email_groups {
+  id                    Int                     @id @default(autoincrement())
+  name                  String                  @unique(map: "name") @db.VarChar(100)
+  description           String?                 @db.LongText
+  user_ids              Json
+  is_active             Boolean
+  created_at            DateTime                @db.DateTime(6)
+  updated_at            DateTime                @db.DateTime(6)
+  scheduled_emails_list scheduled_emails_list[]
+}
+
+model email_logs_list {
+  id                    Int                   @id @default(autoincrement())
+  user_id               Int
+  user_email            String                @db.VarChar(254)
+  title                 String                @db.VarChar(200)
+  content               String                @db.LongText
+  social_links          Json?
+  image_url             String?               @db.VarChar(500)
+  image_position        String?               @db.VarChar(20)
+  status                String                @db.VarChar(20)
+  sent_at               DateTime?             @db.DateTime(6)
+  error_message         String?               @db.LongText
+  created_at            DateTime              @db.DateTime(6)
+  scheduled_email_id    Int
+  scheduled_emails_list scheduled_emails_list @relation(fields: [scheduled_email_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "email_logs_list_scheduled_email_id_9094ce0d_fk_scheduled")
+
+  @@index([scheduled_email_id], map: "email_logs_list_scheduled_email_id_9094ce0d_fk_scheduled")
+}
+
+model email_templates {
+  id                    Int                     @id @default(autoincrement())
+  title                 String                  @db.VarChar(200)
+  content               String                  @db.LongText
+  social_links          Json?
+  image_url             String?                 @db.VarChar(500)
+  image_position        String                  @db.VarChar(20)
+  is_custom             Boolean
+  is_active             Boolean
+  created_at            DateTime                @db.DateTime(6)
+  updated_at            DateTime                @db.DateTime(6)
+  event_id              Int
+  email_events_list     email_events_list       @relation(fields: [event_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "email_templates_event_id_16bceae1_fk_email_events_list_id")
+  scheduled_emails_list scheduled_emails_list[]
+
+  @@index([event_id], map: "email_templates_event_id_16bceae1_fk_email_events_list_id")
+}
+
+model events_list {
+  id                           Int                            @id @default(autoincrement())
+  name                         String                         @unique(map: "name") @db.VarChar(100)
+  description                  String?                        @db.LongText
+  is_active                    Boolean
+  created_at                   DateTime                       @db.DateTime(6)
+  updated_at                   DateTime                       @db.DateTime(6)
+  notification_templates       notification_templates[]
+  scheduled_notifications_list scheduled_notifications_list[]
+}
+
+model fcm_django_fcmdevice {
+  id              Int             @id @default(autoincrement())
+  name            String?         @db.VarChar(255)
+  active          Boolean
+  date_created    DateTime?       @db.DateTime(6)
+  device_id       String?         @db.VarChar(255)
+  registration_id String          @db.LongText
+  type            String          @db.VarChar(10)
+  user_id         BigInt?
+  sso_user_table  sso_user_table? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fcm_django_fcmdevice_user_id_6cdfc0a2_fk_sso_user_table_id")
+
+  @@index([device_id], map: "fcm_django_fcmdevice_device_id_a9406c36")
+  @@index([user_id], map: "fcm_django_fcmdevice_user_id_6cdfc0a2_fk_sso_user_table_id")
+}
+
+model free_service {
+  id                BigInt @id @default(autoincrement())
+  free_service_name String @db.VarChar(255)
+  plan_1            Int
+  plan_2            Int
+  plan_3            Int
+  plan_4            Int
+}
+
+model free_service_not_available {
+  id           BigInt @id @default(autoincrement())
+  plan_id      Int
+  service_name String @db.VarChar(255)
+  service_id   Int
+
+  @@index([plan_id], map: "free_servic_plan_id_c796d9_idx")
+  @@index([service_name], map: "free_servic_service_bef44f_idx")
+}
+
+model good_bad_times_cache {
+  id            BigInt   @id @default(autoincrement())
+  timezone_name String   @db.VarChar(100)
+  date          DateTime @db.Date
+  language      String   @db.VarChar(20)
+  latitude      Float
+  longitude     Float
+  raw_data      Json
+  created_at    DateTime @db.DateTime(6)
+  updated_at    DateTime @db.DateTime(6)
+
+  @@unique([timezone_name, date, language], map: "good_bad_times_cache_timezone_name_date_language_fac3a516_uniq")
+  @@index([created_at], map: "idx_created_at")
+  @@index([timezone_name], map: "idx_timezone")
+  @@index([timezone_name, date, language], map: "idx_tz_date_lang")
+}
+
+model house_effects {
+  id           BigInt @id @default(autoincrement())
+  house_number Int    @unique(map: "house_number")
+  house_effect String @db.LongText
+}
+
+model jupiter_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model jyotiq_subscription {
+  id         Int       @id @default(autoincrement())
+  plan       String    @db.VarChar(50)
+  planType   String    @db.VarChar(50)
+  tokens     Int
+  isActive   Boolean
+  validFrom  DateTime  @db.DateTime(6)
+  validUntil DateTime  @db.DateTime(6)
+  autoRenew  Boolean
+  kundaliId  Int
+  sso_login  sso_login @relation(fields: [kundaliId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "jyotiq_subscription_kundaliId_cb2264eb_fk_sso_login_id")
+
+  @@index([kundaliId], map: "jyotiq_subs_kundali_4b049e_idx")
+}
+
+model katha {
+  k_id              Int             @id @default(autoincrement())
+  katha_name        String          @db.VarChar(255)
+  katha_name_hindi  String?         @db.VarChar(255)
+  description       String?         @db.VarChar(800)
+  description_hindi String?         @db.VarChar(1000)
+  image_url         String?         @db.VarChar(2083)
+  katha_prize       Int
+  katha_details     katha_details[]
+}
+
+model katha_details {
+  pk_id              Int                @id @default(autoincrement())
+  user_id            Int
+  razorpay_order_id  String?            @db.VarChar(100)
+  name               String             @db.VarChar(255)
+  birth_date         DateTime           @db.Date
+  birth_time         DateTime           @db.Time(6)
+  birth_place        String             @db.VarChar(100)
+  email              String             @db.VarChar(254)
+  mobile_no          String             @db.VarChar(60)
+  latitude           Decimal            @db.Decimal(7, 4)
+  longitude          Decimal            @db.Decimal(7, 4)
+  tz_str             String             @db.VarChar(50)
+  tz_num             Decimal            @db.Decimal(4, 1)
+  payment_type       String             @db.VarChar(20)
+  created_at         DateTime           @db.DateTime(6)
+  updated_at         DateTime           @db.DateTime(6)
+  katha_location     String?            @db.VarChar(500)
+  consultation_type  String             @db.VarChar(10)
+  astrologer_id      Int
+  k_id               Int
+  topup_order_id     Int?
+  astrologer_details astrologer_details @relation(fields: [astrologer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "katha_details_astrologer_id_59726c71_fk_astrologer_details_id")
+  katha              katha              @relation(fields: [k_id], references: [k_id], onDelete: NoAction, onUpdate: NoAction, map: "katha_details_k_id_74706ac7_fk_katha_k_id")
+  topup              topup?             @relation(fields: [topup_order_id], references: [order_id], onDelete: NoAction, onUpdate: NoAction, map: "katha_details_topup_order_id_8a855917_fk_topup_order_id")
+
+  @@index([astrologer_id], map: "katha_details_astrologer_id_59726c71_fk_astrologer_details_id")
+  @@index([k_id], map: "katha_details_k_id_74706ac7_fk_katha_k_id")
+  @@index([topup_order_id], map: "katha_details_topup_order_id_8a855917_fk_topup_order_id")
+}
+
+model ketu_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model mars_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model mercury_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model moon_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model muhurat {
+  m_id               Int               @id @default(autoincrement())
+  muhurat_name       String?           @db.VarChar(500)
+  muhurat_name_hindi String?           @db.VarChar(255)
+  description        String?           @db.LongText
+  description_hindi  String?           @db.LongText
+  muhurat_prize      Int
+  image_url          String?           @db.VarChar(800)
+  muhurat_details    muhurat_details[]
+}
+
+model muhurat_details {
+  s_no                Int                @id @default(autoincrement())
+  razorpay_order_id   String?            @db.VarChar(100)
+  muhurat_name        String             @db.VarChar(500)
+  muhurat_prize       Decimal            @db.Decimal(10, 2)
+  preferred_date_1    DateTime           @db.Date
+  preferred_date_2    DateTime?          @db.Date
+  preferred_date_3    DateTime?          @db.Date
+  preferred_month_1   String             @db.VarChar(255)
+  preferred_month_2   String?            @db.VarChar(255)
+  preferred_month_3   String?            @db.VarChar(255)
+  consultation_type   String             @db.VarChar(10)
+  details             String?            @db.LongText
+  person1_name        String             @db.VarChar(255)
+  person1_birth_date  DateTime           @db.Date
+  person1_birth_time  DateTime           @db.Time(6)
+  person1_birth_place String             @db.VarChar(255)
+  person1_latitude    Decimal            @db.Decimal(10, 8)
+  person1_longitude   Decimal            @db.Decimal(11, 8)
+  person1_tz_str      String             @db.VarChar(50)
+  person1_tz_num      Decimal            @db.Decimal(5, 2)
+  person2_name        String?            @db.VarChar(255)
+  person2_birth_date  DateTime?          @db.Date
+  person2_birth_time  DateTime?          @db.Time(6)
+  person2_birth_place String?            @db.VarChar(255)
+  person2_latitude    Decimal?           @db.Decimal(10, 8)
+  person2_longitude   Decimal?           @db.Decimal(11, 8)
+  person2_tz_str      String?            @db.VarChar(50)
+  person2_tz_num      Decimal?           @db.Decimal(5, 2)
+  pooja_location      String             @db.VarChar(255)
+  created_at          DateTime           @db.DateTime(6)
+  updated_at          DateTime           @db.DateTime(6)
+  astrologer_id       Int
+  m_id                Int
+  id                  Int
+  topup_order_id      Int?
+  astrologer_details  astrologer_details @relation(fields: [astrologer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "muhurat_details_astrologer_id_8395c85b_fk_astrologer_details_id")
+  sso_login           sso_login          @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "muhurat_details_id_f1983db1_fk_sso_login_id")
+  muhurat             muhurat            @relation(fields: [m_id], references: [m_id], onDelete: NoAction, onUpdate: NoAction, map: "muhurat_details_m_id_2f8a8932_fk_muhurat_m_id")
+  topup               topup?             @relation(fields: [topup_order_id], references: [order_id], onDelete: NoAction, onUpdate: NoAction, map: "muhurat_details_topup_order_id_5eb9fd8c_fk_topup_order_id")
+
+  @@index([astrologer_id], map: "muhurat_details_astrologer_id_8395c85b_fk_astrologer_details_id")
+  @@index([id], map: "muhurat_details_id_f1983db1_fk_sso_login_id")
+  @@index([m_id], map: "muhurat_details_m_id_2f8a8932_fk_muhurat_m_id")
+  @@index([topup_order_id], map: "muhurat_details_topup_order_id_5eb9fd8c_fk_topup_order_id")
+}
+
+model nakshatra_effects {
+  id               BigInt @id @default(autoincrement())
+  nakshatra_name   String @unique(map: "nakshatra_name") @db.VarChar(30)
+  deity            String @db.VarChar(50)
+  nakshatra_effect String @db.LongText
+}
+
+model navatara_data {
+  id              BigInt    @id @default(autoincrement())
+  birth_date      DateTime  @db.Date
+  birth_time      DateTime  @db.Time(6)
+  birth_place     String    @db.VarChar(100)
+  latitude        Decimal   @db.Decimal(7, 4)
+  longitude       Decimal   @db.Decimal(7, 4)
+  tz_str          String    @db.VarChar(50)
+  tz_num          Decimal   @db.Decimal(4, 1)
+  birth_nakshatra String?   @db.VarChar(50)
+  navatara_data   Json
+  language        String    @db.VarChar(20)
+  created_at      DateTime  @db.DateTime(6)
+  updated_at      DateTime  @db.DateTime(6)
+  user_id         Int
+  sso_login       sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "navatara_data_user_id_f154c273_fk_sso_login_id")
+
+  @@unique([user_id, language], map: "navatara_data_user_id_language_8a0c013d_uniq")
+  @@index([birth_date, birth_time, birth_place], map: "navatara_da_birth_d_147719_idx")
+  @@index([birth_nakshatra], map: "navatara_da_birth_n_38c57c_idx")
+  @@index([language], map: "navatara_da_languag_aeeae8_idx")
+  @@index([user_id], map: "navatara_da_user_id_0c4bc2_idx")
+}
+
+model notification_groups {
+  id                           Int                            @id @default(autoincrement())
+  name                         String                         @unique(map: "name") @db.VarChar(100)
+  description                  String?                        @db.LongText
+  user_ids                     Json
+  is_active                    Boolean
+  created_at                   DateTime                       @db.DateTime(6)
+  updated_at                   DateTime                       @db.DateTime(6)
+  scheduled_notifications_list scheduled_notifications_list[]
+}
+
+model notification_logs_list {
+  id                           Int                          @id @default(autoincrement())
+  user_id                      Int
+  fcm_token                    String?                      @db.VarChar(200)
+  title                        String                       @db.VarChar(200)
+  content                      String                       @db.LongText
+  status                       String                       @db.VarChar(20)
+  sent_at                      DateTime?                    @db.DateTime(6)
+  error_message                String?                      @db.LongText
+  created_at                   DateTime                     @db.DateTime(6)
+  scheduled_notification_id    Int
+  scheduled_notifications_list scheduled_notifications_list @relation(fields: [scheduled_notification_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notification_logs_li_scheduled_notificati_8c669699_fk_scheduled")
+
+  @@index([scheduled_notification_id], map: "notification_logs_li_scheduled_notificati_8c669699_fk_scheduled")
+}
+
+model notification_templates {
+  id                           Int                            @id @default(autoincrement())
+  title                        String                         @db.VarChar(200)
+  content                      String                         @db.LongText
+  is_custom                    Boolean
+  is_active                    Boolean
+  created_at                   DateTime                       @db.DateTime(6)
+  updated_at                   DateTime                       @db.DateTime(6)
+  event_id                     Int
+  events_list                  events_list                    @relation(fields: [event_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "notification_templates_event_id_19f3b9cb_fk_events_list_id")
+  scheduled_notifications_list scheduled_notifications_list[]
+
+  @@index([event_id], map: "notification_templates_event_id_19f3b9cb_fk_events_list_id")
+}
+
+model otp_verification {
+  id                  BigInt          @id @default(autoincrement())
+  otp                 String          @db.VarChar(6)
+  created_at          DateTime        @db.DateTime(6)
+  expires_at          DateTime        @db.DateTime(6)
+  is_used             Boolean
+  contact_type        String          @db.VarChar(10)
+  contact_value       String          @db.VarChar(255)
+  attempts            Int
+  user_data           Json?
+  verification_status String          @db.VarChar(20)
+  user_id             BigInt?
+  sso_user_table      sso_user_table? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "otp_verification_user_id_e6cd43ae_fk_sso_user_table_id")
+
+  @@index([contact_value, is_used], map: "otp_verific_contact_135e04_idx")
+  @@index([user_id, is_used, expires_at], map: "otp_verific_user_id_18dd10_idx")
+}
+
+model plan_services {
+  id                Int     @id @default(autoincrement())
+  plan_id           Int
+  plan_name         String  @db.VarChar(50)
+  service_type      String  @db.VarChar(20)
+  delivery_method   String  @db.VarChar(10)
+  quantity          Int
+  duration_minutes  Int
+  is_alternative    Boolean
+  alternative_group Int?
+}
+
+model planet_effects {
+  id             BigInt @id @default(autoincrement())
+  planet_name    String @unique(map: "planet_name") @db.VarChar(20)
+  general_effect String @db.LongText
+}
+
+model planets_in_houses_in_signs {
+  s_no        BigInt  @id @default(autoincrement())
+  Name        String? @db.LongText
+  Description String? @db.LongText
+}
+
+model pooja_per_month {
+  id               BigInt    @id @default(autoincrement())
+  family_members   String    @db.LongText
+  gotra            String    @db.VarChar(100)
+  donation_amount  Decimal?  @db.Decimal(10, 2)
+  currency         String    @db.VarChar(10)
+  payment_gateway  String    @db.VarChar(20)
+  payment_status   String    @db.VarChar(20)
+  payment_order_id String?   @db.VarChar(100)
+  created_at       DateTime  @db.DateTime(6)
+  updated_at       DateTime  @db.DateTime(6)
+  user_id          Int
+  sso_login        sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "pooja_per_month_user_id_8bb8075b_fk_sso_login_id")
+
+  @@index([user_id], map: "pooja_per_month_user_id_8bb8075b_fk_sso_login_id")
+}
+
+model promotion {
+  id                  BigInt            @id @default(autoincrement())
+  name                String            @db.VarChar(100)
+  description         String?           @db.LongText
+  code                String?           @unique(map: "code") @db.VarChar(50)
+  promotion_type      String            @db.VarChar(20)
+  value               Decimal           @db.Decimal(10, 2)
+  min_purchase_amount Decimal           @db.Decimal(10, 2)
+  max_discount_amount Decimal?          @db.Decimal(10, 2)
+  applicable_on       String            @db.VarChar(20)
+  service_type        String?           @db.VarChar(50)
+  service_id          Int?
+  start_date          DateTime?         @db.DateTime(6)
+  end_date            DateTime?         @db.DateTime(6)
+  is_active           Boolean
+  is_automatic        Boolean
+  max_uses_total      Int?
+  uses_count          Int
+  created_at          DateTime          @db.DateTime(6)
+  updated_at          DateTime          @db.DateTime(6)
+  promotion_usage     promotion_usage[]
+  user_promotion      user_promotion[]
+
+  @@index([applicable_on, service_type], map: "promotion_applica_61a7cf_idx")
+  @@index([code], map: "promotion_code_457fc9_idx")
+  @@index([is_active, is_automatic], map: "promotion_is_acti_e49556_idx")
+}
+
+model promotion_usage {
+  id              BigInt    @id @default(autoincrement())
+  service_type    String    @db.VarChar(50)
+  service_id      Int?
+  order_id        String    @db.VarChar(100)
+  original_amount Decimal   @db.Decimal(10, 2)
+  discount_amount Decimal   @db.Decimal(10, 2)
+  final_amount    Decimal   @db.Decimal(10, 2)
+  created_at      DateTime  @db.DateTime(6)
+  promotion_id    BigInt
+  user_id         Int
+  promotion       promotion @relation(fields: [promotion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "promotion_usage_promotion_id_e8483134_fk_promotion_id")
+  sso_login       sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "promotion_usage_user_id_ca613561_fk_sso_login_id")
+
+  @@index([order_id], map: "promotion_u_order_i_55730a_idx")
+  @@index([promotion_id], map: "promotion_u_promoti_815708_idx")
+  @@index([user_id], map: "promotion_u_user_id_745e78_idx")
+}
+
+model push_notification {
+  id        Int       @id
+  fcm_id    String    @db.VarChar(800)
+  name      String    @db.VarChar(100)
+  mobile_no String    @db.VarChar(15)
+  in_date   DateTime? @db.DateTime(6)
+  is_active Boolean
+  latitude  Decimal?  @db.Decimal(7, 4)
+  longitude Decimal?  @db.Decimal(7, 4)
+  timezone  String?   @db.VarChar(50)
+}
+
+model rahu_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model report {
+  r_id              BigInt  @id @default(autoincrement())
+  report_name       String  @db.VarChar(255)
+  report_name_hindi String? @db.VarChar(255)
+  description       String? @db.LongText
+  description_hindi String? @db.LongText
+  image_url         String? @db.VarChar(800)
+  report_prize      Decimal @db.Decimal(10, 2)
+}
+
+model ritual {
+  r_id              Int              @id @default(autoincrement())
+  ritual_name       String?          @db.VarChar(500)
+  ritual_name_hindi String?          @db.VarChar(255)
+  description       String?          @db.LongText
+  description_hindi String?          @db.LongText
+  ritual_prize      Int
+  image_url         String?          @db.VarChar(800)
+  ritual_details    ritual_details[]
+}
+
+model ritual_details {
+  s_no                Int                @id @default(autoincrement())
+  razorpay_order_id   String?            @db.VarChar(100)
+  ritual_name         String             @db.VarChar(500)
+  ritual_prize        Decimal            @db.Decimal(10, 2)
+  preferred_date_1    DateTime           @db.Date
+  preferred_date_2    DateTime?          @db.Date
+  preferred_date_3    DateTime?          @db.Date
+  preferred_month_1   String             @db.VarChar(255)
+  preferred_month_2   String?            @db.VarChar(255)
+  preferred_month_3   String?            @db.VarChar(255)
+  consultation_type   String             @db.VarChar(10)
+  details             String?            @db.LongText
+  person1_name        String             @db.VarChar(255)
+  person1_birth_date  DateTime           @db.Date
+  person1_birth_time  DateTime           @db.Time(6)
+  person1_birth_place String             @db.VarChar(255)
+  person1_latitude    Decimal            @db.Decimal(10, 8)
+  person1_longitude   Decimal            @db.Decimal(11, 8)
+  person1_tz_str      String             @db.VarChar(50)
+  person1_tz_num      Decimal            @db.Decimal(5, 2)
+  person2_name        String?            @db.VarChar(255)
+  person2_birth_date  DateTime?          @db.Date
+  person2_birth_time  DateTime?          @db.Time(6)
+  person2_birth_place String?            @db.VarChar(255)
+  person2_latitude    Decimal?           @db.Decimal(10, 8)
+  person2_longitude   Decimal?           @db.Decimal(11, 8)
+  person2_tz_str      String?            @db.VarChar(50)
+  person2_tz_num      Decimal?           @db.Decimal(5, 2)
+  pooja_location      String             @db.VarChar(255)
+  created_at          DateTime           @db.DateTime(6)
+  updated_at          DateTime           @db.DateTime(6)
+  astrologer_id       Int
+  r_id                Int
+  id                  Int
+  topup_order_id      Int?
+  astrologer_details  astrologer_details @relation(fields: [astrologer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ritual_details_astrologer_id_c75c3dab_fk_astrologer_details_id")
+  sso_login           sso_login          @relation(fields: [id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "ritual_details_id_46a884a7_fk_sso_login_id")
+  ritual              ritual             @relation(fields: [r_id], references: [r_id], onDelete: NoAction, onUpdate: NoAction, map: "ritual_details_r_id_97b07e7f_fk_ritual_r_id")
+  topup               topup?             @relation(fields: [topup_order_id], references: [order_id], onDelete: NoAction, onUpdate: NoAction, map: "ritual_details_topup_order_id_43e90cdf_fk_topup_order_id")
+
+  @@index([astrologer_id], map: "ritual_details_astrologer_id_c75c3dab_fk_astrologer_details_id")
+  @@index([id], map: "ritual_details_id_46a884a7_fk_sso_login_id")
+  @@index([r_id], map: "ritual_details_r_id_97b07e7f_fk_ritual_r_id")
+  @@index([topup_order_id], map: "ritual_details_topup_order_id_43e90cdf_fk_topup_order_id")
+}
+
+model saturn_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model scheduled_emails_list {
+  id                 Int               @id @default(autoincrement())
+  custom_title       String?           @db.VarChar(200)
+  custom_content     String?           @db.LongText
+  custom_image_url   String?           @db.VarChar(500)
+  social_links       Json?
+  image_position     String            @db.VarChar(20)
+  is_custom_template Boolean
+  schedule_type      String            @db.VarChar(20)
+  scheduled_time     DateTime          @db.DateTime(6)
+  start_date         DateTime?         @db.Date
+  end_date           DateTime?         @db.Date
+  daily_time         DateTime?         @db.Time(6)
+  weekly_day         Int?
+  monthly_date       Int?
+  hour_interval      Int?
+  recipient_type     String            @db.VarChar(20)
+  specific_user_ids  Json?
+  is_active          Boolean
+  is_completed       Boolean
+  created_by         Int
+  created_at         DateTime          @db.DateTime(6)
+  updated_at         DateTime          @db.DateTime(6)
+  event_id           Int
+  group_id           Int?
+  template_id        Int?
+  email_logs_list    email_logs_list[]
+  email_events_list  email_events_list @relation(fields: [event_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "scheduled_emails_list_event_id_7b43db7c_fk_email_events_list_id")
+  email_groups       email_groups?     @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "scheduled_emails_list_group_id_332493d6_fk_email_groups_id")
+  email_templates    email_templates?  @relation(fields: [template_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "scheduled_emails_list_template_id_31bca79f_fk_email_templates_id")
+
+  @@index([event_id], map: "scheduled_emails_list_event_id_7b43db7c_fk_email_events_list_id")
+  @@index([group_id], map: "scheduled_emails_list_group_id_332493d6_fk_email_groups_id")
+  @@index([template_id], map: "scheduled_emails_list_template_id_31bca79f_fk_email_templates_id")
+}
+
+model scheduled_notifications_list {
+  id                     Int                      @id @default(autoincrement())
+  custom_title           String?                  @db.VarChar(200)
+  custom_content         String?                  @db.LongText
+  is_custom_template     Boolean
+  schedule_type          String                   @db.VarChar(20)
+  scheduled_time         DateTime                 @db.DateTime(6)
+  start_date             DateTime?                @db.Date
+  end_date               DateTime?                @db.Date
+  daily_time             DateTime?                @db.Time(6)
+  weekly_day             Int?
+  monthly_date           Int?
+  recipient_type         String                   @db.VarChar(20)
+  specific_user_ids      Json?
+  is_active              Boolean
+  is_completed           Boolean
+  created_by             Int
+  created_at             DateTime                 @db.DateTime(6)
+  updated_at             DateTime                 @db.DateTime(6)
+  event_id               Int
+  group_id               Int?
+  template_id            Int?
+  notification_logs_list notification_logs_list[]
+  notification_groups    notification_groups?     @relation(fields: [group_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "scheduled_notificati_group_id_1d06ec80_fk_notificat")
+  notification_templates notification_templates?  @relation(fields: [template_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "scheduled_notificati_template_id_cd9b75bd_fk_notificat")
+  events_list            events_list              @relation(fields: [event_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "scheduled_notifications_list_event_id_37eafa10_fk_events_list_id")
+
+  @@index([group_id], map: "scheduled_notificati_group_id_1d06ec80_fk_notificat")
+  @@index([template_id], map: "scheduled_notificati_template_id_cd9b75bd_fk_notificat")
+  @@index([event_id], map: "scheduled_notifications_list_event_id_37eafa10_fk_events_list_id")
+}
+
+model service_pricing {
+  id                    BigInt             @id @default(autoincrement())
+  service_type          String             @db.VarChar(20)
+  service_id            Int
+  location_name         String?            @db.VarChar(500)
+  delivery_mode_online  Boolean
+  delivery_mode_offline Boolean
+  price_inr             Decimal?           @db.Decimal(10, 2)
+  price_usd             Decimal?           @db.Decimal(10, 2)
+  available_pandits     Json
+  pandit_prices         Json
+  dummy_pandits         Json
+  location_id           Int
+  country_state_city    country_state_city @relation(fields: [location_id], references: [s_no], onDelete: NoAction, onUpdate: NoAction, map: "service_pricing_location_id_a4799b2a_fk_country_state_city_s_no")
+
+  @@unique([service_type, service_id, location_id], map: "unique_service_location_pricing")
+  @@index([delivery_mode_online, delivery_mode_offline], map: "delivery_mode_idx")
+  @@index([service_type, service_id], map: "service_id_idx")
+  @@index([service_type, location_id], map: "service_location_idx")
+  @@index([delivery_mode_offline], map: "service_pricing_delivery_mode_offline_4e84a592")
+  @@index([delivery_mode_online], map: "service_pricing_delivery_mode_online_bbef15bf")
+  @@index([location_id], map: "service_pricing_location_id_a4799b2a_fk_country_state_city_s_no")
+  @@index([location_name], map: "service_pricing_location_name_6eb49714")
+  @@index([service_id], map: "service_pricing_service_id_628cfe52")
+  @@index([service_type], map: "service_pricing_service_type_fb5e72c7")
+}
+
+model sign_effects {
+  id          BigInt @id @default(autoincrement())
+  sign_name   String @unique(map: "sign_name") @db.VarChar(20)
+  sign_effect String @db.LongText
+}
+
+model sso_login {
+  id                                                       Int                                 @id @default(autoincrement())
+  parentAccountId                                          String                              @unique(map: "parentAccountId") @db.VarChar(255)
+  name                                                     String                              @db.VarChar(255)
+  country_code                                             String                              @db.VarChar(10)
+  mobile_no                                                String                              @db.VarChar(50)
+  email                                                    String                              @db.VarChar(254)
+  birth_date                                               DateTime?                           @db.DateTime(6)
+  birth_time                                               DateTime?                           @db.DateTime(6)
+  birth_place                                              String?                             @db.VarChar(255)
+  latitude                                                 Float?
+  longitude                                                Float?
+  tz_str                                                   String?                             @db.VarChar(50)
+  tz_num                                                   Float?
+  gender                                                   String?                             @db.VarChar(50)
+  account_status                                           String                              @db.VarChar(50)
+  customUser_id                                            BigInt?
+  wallet_id                                                Int?                                @unique(map: "wallet_id")
+  tokenBalance_id                                          Int?                                @unique(map: "tokenBalance_id")
+  admin_notification_schedule_users                        admin_notification_schedule_users[]
+  admin_notification_scheduler_logs                        admin_notification_scheduler_logs[]
+  aks_subscription                                         aks_subscription[]
+  astrologer_chat                                          astrologer_chat[]
+  birth_chart_data                                         birth_chart_data[]
+  consultation_booking                                     consultation_booking[]
+  dasha_data                                               dasha_data[]
+  divisional_chart_data                                    divisional_chart_data[]
+  jyotiq_subscription                                      jyotiq_subscription[]
+  muhurat_details                                          muhurat_details[]
+  navatara_data                                            navatara_data[]
+  pooja_per_month                                          pooja_per_month[]
+  promotion_usage                                          promotion_usage[]
+  ritual_details                                           ritual_details[]
+  sso_user_table                                           sso_user_table?                     @relation(fields: [customUser_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "sso_login_customUser_id_743a4794_fk_sso_user_table_id")
+  token_balances_sso_login_tokenBalance_idTotoken_balances token_balances?                     @relation("sso_login_tokenBalance_idTotoken_balances", fields: [tokenBalance_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "sso_login_tokenBalance_id_0d92bef8_fk_token_balances_id")
+  wallet_sso_login_wallet_idTowallet                       wallet?                             @relation("sso_login_wallet_idTowallet", fields: [wallet_id], references: [w_id], onDelete: NoAction, onUpdate: NoAction, map: "sso_login_wallet_id_c0a451f2_fk_wallet_w_id")
+  suggested_muhurat                                        suggested_muhurat[]
+  suggested_ritual                                         suggested_ritual[]
+  token_balances_token_balances_kundaliIdTosso_login       token_balances?                     @relation("token_balances_kundaliIdTosso_login")
+  token_usage_transactions                                 token_usage_transactions[]
+  topup                                                    topup[]
+  transit_data                                             transit_data[]
+  user_current_location                                    user_current_location[]
+  user_janam_patri_pdf                                     user_janam_patri_pdf[]
+  user_language                                            user_language[]
+  user_location                                            user_location?
+  user_login_status                                        user_login_status?
+  user_notifications_data                                  user_notifications_data[]
+  user_promotion                                           user_promotion[]
+  wallet_wallet_SSOLoginIdTosso_login                      wallet?                             @relation("wallet_SSOLoginIdTosso_login")
+  web_consultation_booking                                 web_consultation_booking[]
+  web_payment                                              web_payment[]
+  zoom_meeting_details                                     zoom_meeting_details[]
+
+  @@index([customUser_id], map: "sso_login_customUser_id_743a4794_fk_sso_user_table_id")
+  @@index([email], map: "sso_login_email_045b78_idx")
+  @@index([mobile_no], map: "sso_login_mobile__01c855_idx")
+  @@index([name], map: "sso_login_name_42fff8_idx")
+}
+
+model sso_user_table {
+  id                               BigInt                             @id @default(autoincrement())
+  password                         String                             @db.VarChar(128)
+  last_login                       DateTime?                          @db.DateTime(6)
+  email                            String                             @unique(map: "email") @db.VarChar(254)
+  mobile_no                        String                             @db.VarChar(15)
+  first_name                       String                             @db.VarChar(50)
+  last_name                        String                             @db.VarChar(50)
+  gender                           String?                            @db.VarChar(20)
+  country_code                     String                             @db.VarChar(10)
+  date_of_birth                    DateTime?                          @db.Date
+  latitude                         Float?
+  longitude                        Float?
+  device                           String?                            @db.VarChar(255)
+  user_type                        String                             @db.VarChar(20)
+  is_verified                      Boolean
+  is_active                        Boolean
+  is_admin                         Boolean
+  product_id                       String                             @db.VarChar(10)
+  created_at                       DateTime                           @db.DateTime(6)
+  updated_at                       DateTime                           @db.DateTime(6)
+  account_status                   String                             @db.VarChar(20)
+  admin_access_user_service_access admin_access_user_service_access[]
+  django_admin_log                 django_admin_log[]
+  fcm_django_fcmdevice             fcm_django_fcmdevice[]
+  otp_verification                 otp_verification[]
+  sso_login                        sso_login[]
+  user_role                        user_role[]
+  web_role_service_access          web_role_service_access[]
+
+  @@unique([mobile_no, country_code], map: "sso_user_table_mobile_no_country_code_4189f695_uniq")
+}
+
+model subscription_cancellation_requests {
+  id               BigInt    @id @default(autoincrement())
+  user_id          Int
+  cancel_plan      String    @db.VarChar(10)
+  reason           String?   @db.LongText
+  plan_id          Int?
+  plan_name        String?   @db.VarChar(100)
+  discounted_price Decimal?  @db.Decimal(10, 2)
+  start_date       DateTime? @db.DateTime(6)
+  end_date         DateTime? @db.DateTime(6)
+  purchased_on     DateTime? @db.DateTime(6)
+  expired_on       DateTime? @db.DateTime(6)
+  remaining_days   Int
+  billing_cycle    String?   @db.VarChar(20)
+  user_timezone    String    @db.VarChar(50)
+  created_at       DateTime  @db.DateTime(6)
+  updated_at       DateTime  @db.DateTime(6)
+
+  @@index([user_id], map: "subscription_cancellation_requests_user_id_6926d7d1")
+}
+
+model subscription_plans {
+  pk_plan_id                    Int      @id @default(autoincrement())
+  plan_name                     String   @db.VarChar(50)
+  plan_name_hindi               String   @db.VarChar(50)
+  plan_type                     String   @db.VarChar(50)
+  plan_price                    Decimal  @db.Decimal(15, 2)
+  plan_discount                 Int
+  plan_discounted_price         Decimal  @db.Decimal(15, 2)
+  plan_free_trial               String?  @db.VarChar(50)
+  plan_free_consultancy_time    String   @db.VarChar(50)
+  price_in_usd                  Decimal? @db.Decimal(15, 8)
+  plan_credit_percentage_in_inr Decimal? @db.Decimal(5, 2)
+  plan_credit_percentage_in_usd Decimal? @db.Decimal(5, 2)
+  plan_credits_in_inr           Decimal? @db.Decimal(15, 2)
+  plan_credits_in_usd           Decimal? @db.Decimal(15, 2)
+  display_price_inr             Decimal  @db.Decimal(10, 2)
+}
+
+model suggested_muhurat {
+  id           Int       @id @default(autoincrement())
+  muhurat_name String    @db.VarChar(255)
+  description  String?   @db.LongText
+  status       String    @db.VarChar(20)
+  created_at   DateTime  @db.DateTime(6)
+  fk_user_id   Int
+  sso_login    sso_login @relation(fields: [fk_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "suggested_muhurat_fk_user_id_94eaad40_fk_sso_login_id")
+
+  @@index([fk_user_id], map: "suggested_muhurat_fk_user_id_94eaad40_fk_sso_login_id")
+}
+
+model suggested_ritual {
+  id          Int       @id @default(autoincrement())
+  ritual_name String    @db.VarChar(255)
+  description String?   @db.LongText
+  status      String    @db.VarChar(20)
+  created_at  DateTime  @db.DateTime(6)
+  fk_user_id  Int
+  sso_login   sso_login @relation(fields: [fk_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "suggested_ritual_fk_user_id_564a2028_fk_sso_login_id")
+
+  @@index([fk_user_id], map: "suggested_ritual_fk_user_id_564a2028_fk_sso_login_id")
+}
+
+model sun_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model teams_consultation_links {
+  id          Int      @id @default(autoincrement())
+  teams_link  String   @unique(map: "teams_link") @db.VarChar(254)
+  is_active   Boolean
+  assigned_to String?  @db.VarChar(50)
+  created_at  DateTime @db.DateTime(6)
+  updated_at  DateTime @db.DateTime(6)
+}
+
+model time_slot_for_appointment {
+  id                 BigInt             @id @default(autoincrement())
+  country_code       String             @db.VarChar(7)
+  date               DateTime           @db.Date
+  start_time         DateTime           @db.Time(6)
+  end_time           DateTime           @db.Time(6)
+  duration           Int
+  time_category      String             @db.VarChar(25)
+  is_available       Boolean
+  astrologer         Int
+  astrologer_details astrologer_details @relation(fields: [astrologer], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "time_slot_for_appoin_astrologer_7c5efa28_fk_astrologe")
+
+  @@unique([astrologer, country_code, date, start_time], map: "time_slot_for_appointmen_astrologer_country_code__a73f7956_uniq")
+}
+
+model timeslot {
+  id             BigInt   @id @default(autoincrement())
+  date           DateTime @db.Date
+  start_time_ist DateTime @db.Time(6)
+  end_time_ist   DateTime @db.Time(6)
+  start_time_us  DateTime @db.Time(6)
+  end_time_us    DateTime @db.Time(6)
+
+  @@unique([date, start_time_ist, end_time_ist], map: "timeslot_date_start_time_ist_end_time_ist_d16e437e_uniq")
+}
+
+model token_balances {
+  id                                                  Int        @id @default(autoincrement())
+  totalTokens                                         Int
+  usedTokens                                          Int
+  freeTokensUsed                                      Int
+  freeTokensLimit                                     Int
+  tokenExpiry                                         DateTime?  @db.DateTime(6)
+  kundaliId                                           Int        @unique(map: "kundaliId")
+  sso_login_sso_login_tokenBalance_idTotoken_balances sso_login? @relation("sso_login_tokenBalance_idTotoken_balances")
+  sso_login_token_balances_kundaliIdTosso_login       sso_login  @relation("token_balances_kundaliIdTosso_login", fields: [kundaliId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "token_balances_kundaliId_884a5b0a_fk_sso_login_id")
+}
+
+model token_usage_transactions {
+  id          Int       @id @default(autoincrement())
+  tokensUsed  Int
+  description String?   @db.VarChar(500)
+  createdAt   DateTime  @db.DateTime(6)
+  kundaliId   Int
+  sso_login   sso_login @relation(fields: [kundaliId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "token_usage_transactions_kundaliId_fcbd6fef_fk_sso_login_id")
+
+  @@index([kundaliId], map: "token_usage_kundali_b93914_idx")
+}
+
+model topup {
+  order_id             Int                    @id @default(autoincrement())
+  razorpay_order_id    String?                @unique(map: "razorpay_order_id") @db.VarChar(100)
+  payment_id           String?                @db.VarChar(100)
+  bank_rrn             String?                @db.VarChar(100)
+  card_no              String?                @db.VarChar(100)
+  remarks              String?                @db.VarChar(100)
+  amount               Decimal                @db.Decimal(10, 1)
+  currency             String                 @db.VarChar(10)
+  status               String                 @db.VarChar(20)
+  payment_type         String                 @db.VarChar(20)
+  topup_type           String?                @db.VarChar(100)
+  service_id           Int?
+  duration             Int?
+  created_at           DateTime               @db.DateTime(6)
+  updated_at           DateTime               @db.DateTime(6)
+  transaction_id       String?                @db.VarChar(100)
+  payment_medium       String                 @db.VarChar(15)
+  is_used              Boolean
+  user_timezone        String                 @db.VarChar(50)
+  service_type         String?                @db.VarChar(50)
+  active_plan_id       Int?
+  is_active            String?                @db.VarChar(10)
+  device_type          String?                @db.VarChar(10)
+  form_filled          String?                @db.VarChar(10)
+  fk_id                Int?
+  consultation_booking consultation_booking[]
+  katha_details        katha_details[]
+  muhurat_details      muhurat_details[]
+  ritual_details       ritual_details[]
+  sso_login            sso_login?             @relation(fields: [fk_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "topup_fk_id_b05dbd3b_fk_sso_login_id")
+
+  @@index([fk_id], map: "topup_fk_id_b05dbd3b_fk_sso_login_id")
+}
+
+model transit_data {
+  id           BigInt    @id @default(autoincrement())
+  latitude     Decimal   @db.Decimal(7, 4)
+  longitude    Decimal   @db.Decimal(7, 4)
+  transit_data Json
+  created_at   DateTime  @db.DateTime(6)
+  updated_at   DateTime  @db.DateTime(6)
+  user_id_id   Int
+  sso_login    sso_login @relation(fields: [user_id_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "transit_data_user_id_id_981f368e_fk_sso_login_id")
+
+  @@index([user_id_id], map: "transit_dat_user_id_702780_idx")
+  @@index([user_id_id, latitude, longitude], map: "transit_dat_user_id_70d1a9_idx")
+}
+
+model user_current_location {
+  id         BigInt    @id @default(autoincrement())
+  latitude   Decimal   @db.Decimal(20, 15)
+  longitude  Decimal   @db.Decimal(20, 15)
+  timezone   String    @db.VarChar(50)
+  created_at DateTime  @db.DateTime(6)
+  updated_at DateTime  @db.DateTime(6)
+  user_id_id Int
+  sso_login  sso_login @relation(fields: [user_id_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_current_location_user_id_id_6b85898d_fk_sso_login_id")
+
+  @@index([user_id_id], map: "user_curren_user_id_597f33_idx")
+}
+
+model user_janam_patri_pdf {
+  id         BigInt    @id @default(autoincrement())
+  user_name  String?   @db.VarChar(255)
+  pdf_name   String    @db.VarChar(255)
+  created_at DateTime  @db.DateTime(6)
+  user_id    Int
+  sso_login  sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_janam_patri_pdf_user_id_41e7cbb2_fk_sso_login_id")
+
+  @@index([user_id], map: "user_janam_patri_pdf_user_id_41e7cbb2_fk_sso_login_id")
+}
+
+model user_language {
+  l_id      Int       @id @default(autoincrement())
+  language  String    @db.VarChar(50)
+  user_id   Int
+  sso_login sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_language_user_id_f006ffb1_fk_sso_login_id")
+
+  @@unique([l_id, user_id], map: "user_language_l_id_user_id_0deffa60_uniq")
+  @@index([user_id], map: "user_language_user_id_f006ffb1_fk_sso_login_id")
+}
+
+model user_location {
+  id         BigInt    @id @default(autoincrement())
+  latitude   Decimal   @db.Decimal(10, 8)
+  longitude  Decimal   @db.Decimal(11, 8)
+  timestamp  DateTime  @db.DateTime(6)
+  country    String?   @db.VarChar(100)
+  state      String?   @db.VarChar(100)
+  city       String?   @db.VarChar(100)
+  address    String?   @db.LongText
+  created_at DateTime  @db.DateTime(6)
+  updated_at DateTime  @db.DateTime(6)
+  user_id    Int       @unique(map: "unique_user_location")
+  sso_login  sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_location_user_id_8a0087dc_fk_sso_login_id")
+
+  @@index([latitude, longitude], map: "user_locati_latitud_cd1295_idx")
+  @@index([timestamp], map: "user_locati_timesta_e8782f_idx")
+}
+
+model user_login_status {
+  id           BigInt    @id @default(autoincrement())
+  is_logged_in Boolean
+  last_login   DateTime? @db.DateTime(6)
+  last_logout  DateTime? @db.DateTime(6)
+  user_id      Int       @unique(map: "user_id")
+  sso_login    sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_login_status_user_id_fe01f00f_fk_sso_login_id")
+}
+
+model user_notifications_data {
+  id           BigInt    @id @default(autoincrement())
+  service_type String    @db.VarChar(100)
+  purpose      String    @db.VarChar(255)
+  title        String    @db.VarChar(255)
+  body         String    @db.LongText
+  fcm_id       String?   @db.VarChar(800)
+  status       String    @db.VarChar(20)
+  created_at   DateTime  @db.DateTime(6)
+  is_read      Boolean
+  send_by      String    @db.VarChar(255)
+  user_id      Int
+  sso_login    sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_notifications_data_user_id_6d27d1fa_fk_sso_login_id")
+
+  @@index([user_id], map: "user_notifications_data_user_id_6d27d1fa_fk_sso_login_id")
+}
+
+model user_promotion {
+  id            BigInt    @id @default(autoincrement())
+  times_used    Int
+  first_used_at DateTime? @db.DateTime(6)
+  last_used_at  DateTime? @db.DateTime(6)
+  promotion_id  BigInt
+  user_id       Int
+  promotion     promotion @relation(fields: [promotion_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_promotion_promotion_id_c20ab06e_fk_promotion_id")
+  sso_login     sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_promotion_user_id_c2c70dcb_fk_sso_login_id")
+
+  @@unique([user_id, promotion_id], map: "user_promotion_user_id_promotion_id_893476b2_uniq")
+  @@index([user_id, promotion_id], map: "user_promot_user_id_f7dfac_idx")
+  @@index([promotion_id], map: "user_promotion_promotion_id_c20ab06e_fk_promotion_id")
+}
+
+model user_referral_codes {
+  id                                Int                                 @id @default(autoincrement())
+  user_id                           Int                                 @unique(map: "user_id")
+  referral_code                     String                              @unique(map: "referral_code") @db.VarChar(10)
+  usage_count                       Int
+  created_at                        DateTime                            @db.DateTime(6)
+  updated_at                        DateTime                            @db.DateTime(6)
+  user_referral_transaction_history user_referral_transaction_history[]
+  user_referral_usage               user_referral_usage[]
+
+  @@index([referral_code], map: "user_referr_referra_773fcd_idx")
+  @@index([user_id], map: "user_referr_user_id_30e348_idx")
+}
+
+model user_referral_reward_rules {
+  id          Int      @id @default(autoincrement())
+  usage_count Int      @unique(map: "usage_count")
+  reward_inr  Decimal  @db.Decimal(10, 2)
+  reward_usd  Decimal  @db.Decimal(10, 2)
+  created_at  DateTime @db.DateTime(6)
+  updated_at  DateTime @db.DateTime(6)
+}
+
+model user_referral_transaction_history {
+  id                  Int                 @id @default(autoincrement())
+  owner_user_id       Int
+  usage_by_user_id    Int
+  usage_count_at_time Int
+  credited_amount     Decimal             @db.Decimal(10, 2)
+  created_at          DateTime            @db.DateTime(6)
+  referral_code_id    Int
+  user_referral_codes user_referral_codes @relation(fields: [referral_code_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_referral_transa_referral_code_id_435946ea_fk_user_refe")
+
+  @@index([owner_user_id], map: "user_referr_owner_u_3b34e4_idx")
+  @@index([usage_by_user_id], map: "user_referr_usage_b_21072b_idx")
+  @@index([usage_count_at_time], map: "user_referr_usage_c_7c1926_idx")
+  @@index([referral_code_id], map: "user_referral_transa_referral_code_id_435946ea_fk_user_refe")
+}
+
+model user_referral_usage {
+  id                  Int                 @id @default(autoincrement())
+  used_by_user_id     Int
+  used_by_name        String              @db.VarChar(255)
+  used_by_mobile      String              @db.VarChar(60)
+  used_by_email       String              @db.VarChar(255)
+  reward_amount       Decimal             @db.Decimal(10, 2)
+  used_at             DateTime            @db.DateTime(6)
+  referral_code_id    Int
+  user_referral_codes user_referral_codes @relation(fields: [referral_code_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_referral_usage_referral_code_id_8dc3e1ee_fk_user_refe")
+
+  @@unique([referral_code_id, used_by_user_id], map: "user_referral_usage_referral_code_id_used_by_d0da2def_uniq")
+  @@index([used_at], map: "user_referr_used_at_71c838_idx")
+  @@index([used_by_user_id], map: "user_referr_used_by_e4775a_idx")
+}
+
+model user_role {
+  id             BigInt         @id @default(autoincrement())
+  role           String         @db.VarChar(20)
+  is_active      Boolean
+  created_at     DateTime       @db.DateTime(6)
+  updated_at     DateTime       @db.DateTime(6)
+  user_id        BigInt
+  sso_user_table sso_user_table @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "user_role_user_id_12d84374_fk_sso_user_table_id")
+
+  @@unique([user_id, role], map: "user_role_user_id_role_f5d3b73f_uniq")
+}
+
+model user_tracking {
+  id           BigInt   @id @default(autoincrement())
+  fk_user_id   Int
+  message      String   @db.VarChar(10000)
+  payment      String   @db.VarChar(1)
+  platform     String   @db.VarChar(100)
+  service_type String?  @db.VarChar(50)
+  created_at   DateTime @db.DateTime(6)
+}
+
+model venus_house_significance {
+  house        Int    @id
+  significance String @db.LongText
+}
+
+model videos_list {
+  pk_video_id       Int     @id @default(autoincrement())
+  video_title       String  @db.VarChar(255)
+  video_title_hindi String? @db.VarChar(255)
+  video_url         String? @db.VarChar(2083)
+  image_url         String? @db.VarChar(2083)
+  category          String? @db.VarChar(50)
+}
+
+model wallet {
+  w_id                                   Int        @id @default(autoincrement())
+  id                                     Int        @unique(map: "id")
+  wallet_balance                         Decimal    @db.Decimal(10, 2)
+  SSOLoginId                             Int?       @unique(map: "SSOLoginId")
+  sso_login_sso_login_wallet_idTowallet  sso_login? @relation("sso_login_wallet_idTowallet")
+  sso_login_wallet_SSOLoginIdTosso_login sso_login? @relation("wallet_SSOLoginIdTosso_login", fields: [SSOLoginId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "wallet_SSOLoginId_403c1ad5_fk_sso_login_id")
+}
+
+model web_consultation_booking {
+  booking_id          Int                 @id @default(autoincrement())
+  service_name        String              @db.VarChar(255)
+  service_type        String?             @db.VarChar(50)
+  duration            Int
+  name                String              @db.VarChar(255)
+  email               String              @db.VarChar(254)
+  mobile_no           String              @db.VarChar(15)
+  country_code        String              @db.VarChar(10)
+  gender              String              @db.VarChar(15)
+  birth_date          DateTime            @db.Date
+  birth_time          DateTime            @db.Time(6)
+  birth_country       String              @db.VarChar(255)
+  birth_city          String              @db.VarChar(255)
+  major_events        String?             @db.LongText
+  comments            String?             @db.LongText
+  booking_status      String              @db.VarChar(20)
+  payment_type        String              @db.VarChar(20)
+  price               Decimal             @db.Decimal(10, 2)
+  currency            String              @db.VarChar(10)
+  scheduled_date      DateTime?           @db.Date
+  scheduled_time      String?             @db.VarChar(50)
+  timezone            String?             @db.VarChar(50)
+  zoom_join_url       String?             @db.VarChar(200)
+  zoom_id             String?             @db.VarChar(100)
+  zoom_password       String?             @db.VarChar(100)
+  is_paid             Boolean
+  payment_order_id    String?             @db.VarChar(100)
+  payment_link        String?             @db.VarChar(200)
+  created_at          DateTime            @db.DateTime(6)
+  updated_at          DateTime            @db.DateTime(6)
+  astrologer_id       Int
+  service_id          Int
+  user_id             Int?
+  astrologer_details  astrologer_details  @relation(fields: [astrologer_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "web_consultation_boo_astrologer_id_861635fe_fk_astrologe")
+  consultancy_service consultancy_service @relation(fields: [service_id], references: [service_id], onDelete: NoAction, onUpdate: NoAction, map: "web_consultation_boo_service_id_2240106b_fk_consultan")
+  sso_login           sso_login?          @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "web_consultation_booking_user_id_9aa81ca3_fk_sso_login_id")
+
+  @@index([astrologer_id], map: "web_consultation_boo_astrologer_id_861635fe_fk_astrologe")
+  @@index([service_id], map: "web_consultation_boo_service_id_2240106b_fk_consultan")
+  @@index([user_id], map: "web_consultation_booking_user_id_9aa81ca3_fk_sso_login_id")
+}
+
+model web_payment {
+  order_id          Int        @id @default(autoincrement())
+  razorpay_order_id String?    @unique(map: "razorpay_order_id") @db.VarChar(100)
+  payment_id        String?    @db.VarChar(100)
+  bank_rrn          String?    @db.VarChar(100)
+  card_no           String?    @db.VarChar(100)
+  remarks           String?    @db.VarChar(100)
+  email             String?    @db.VarChar(254)
+  name              String?    @db.VarChar(255)
+  mobile_no         String?    @db.VarChar(15)
+  amount            Decimal    @db.Decimal(10, 2)
+  status            String     @db.VarChar(20)
+  payment_type      String     @db.VarChar(20)
+  topup_type        String?    @db.VarChar(100)
+  created_at        DateTime   @db.DateTime(6)
+  updated_at        DateTime   @db.DateTime(6)
+  transaction_id    String?    @db.VarChar(100)
+  payment_medium    String     @db.VarChar(15)
+  is_used           Boolean
+  user_timezone     String?    @db.VarChar(50)
+  service_type      String?    @db.VarChar(50)
+  is_active         String?    @db.VarChar(10)
+  user_id           Int?
+  sso_login         sso_login? @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "web_payment_user_id_63e80ed7_fk_sso_login_id")
+
+  @@index([user_id], map: "web_payment_user_id_63e80ed7_fk_sso_login_id")
+}
+
+model web_role {
+  id   BigInt @id @default(autoincrement())
+  name String @unique(map: "name") @db.VarChar(50)
+}
+
+model web_role_service_access {
+  id                BigInt         @id @default(autoincrement())
+  role              String         @db.VarChar(20)
+  role_specific_id  String?        @db.VarChar(50)
+  status            String         @db.VarChar(4)
+  created_at        DateTime       @db.DateTime(6)
+  updated_at        DateTime       @db.DateTime(6)
+  parent_account_id BigInt
+  service_id        BigInt
+  sso_user_table    sso_user_table @relation(fields: [parent_account_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "web_role_service_acc_parent_account_id_4c263302_fk_sso_user_")
+  web_service       web_service    @relation(fields: [service_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "web_role_service_access_service_id_acb5c306_fk_web_service_id")
+
+  @@unique([parent_account_id, service_id, role], map: "web_role_service_access_parent_account_id_servic_d9a7f462_uniq")
+  @@index([service_id], map: "web_role_service_access_service_id_acb5c306_fk_web_service_id")
+}
+
+model web_service {
+  id                      BigInt                    @id @default(autoincrement())
+  service_name            String                    @db.VarChar(100)
+  service_desc            String?                   @db.LongText
+  role                    String                    @db.VarChar(20)
+  created_at              DateTime                  @db.DateTime(6)
+  updated_at              DateTime                  @db.DateTime(6)
+  web_role_service_access web_role_service_access[]
+}
+
+model zoom_meeting_details {
+  id             BigInt    @id @default(autoincrement())
+  service_type   String    @db.VarChar(50)
+  service_id     Int
+  token          String    @db.LongText
+  start_url      String?   @db.VarChar(200)
+  join_url       String?   @db.VarChar(200)
+  meeting_id     String?   @db.VarChar(100)
+  password       String?   @db.VarChar(50)
+  duration       Int
+  timezone       String    @db.VarChar(100)
+  scheduled_time DateTime  @db.DateTime(6)
+  created_at     DateTime  @db.DateTime(6)
+  user_id        Int
+  sso_login      sso_login @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "zoom_meeting_details_user_id_b64049c9_fk_sso_login_id")
+
+  @@index([user_id], map: "zoom_meeting_details_user_id_b64049c9_fk_sso_login_id")
+}

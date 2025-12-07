@@ -45,7 +45,7 @@ const tokenPackageSchema = new mongoose.Schema({
 });
 
 // Add index for faster lookups
-tokenPackageSchema.index({ code: 1 });
+// tokenPackageSchema.index({ code: 1 });
 tokenPackageSchema.index({ isActive: 1 });
 
 const TokenPackage = mongoose.model('TokenPackage', tokenPackageSchema);

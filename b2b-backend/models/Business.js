@@ -297,9 +297,9 @@ BusinessSchema.statics.getPlanStats = async function() {
 };
 
 // Indexes for better performance
-BusinessSchema.index({ email: 1 });
+// BusinessSchema.index({ email: 1 });
 BusinessSchema.index({ currentPlan: 1, status: 1 });
-BusinessSchema.index({ 'apiCredentials.apiKey': 1 }, { sparse: true });
+// BusinessSchema.index({ 'apiCredentials.apiKey': 1 }, { sparse: true });
 BusinessSchema.index({ status: 1, 'subscription.isActive': 1 });
 
 module.exports = mongoose.model('Business', BusinessSchema);

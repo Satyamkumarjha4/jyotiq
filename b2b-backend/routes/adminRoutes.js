@@ -12,358 +12,358 @@ router.use(adminAuth);
 
 // Dashboard statistics
 router.get('/dashboard', async (req, res) => {
-  try {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  try {
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const [
-      totalUsers,
-      activeUsers,
-      totalTokensSold,
-      totalRevenue,
-      todayStats,
-      monthStats,
-      popularPackages
-    ] = await Promise.all([
-      TokenBalance.countDocuments(),
-      TokenBalance.countDocuments({ availableTokens: { $gt: 0 } }),
-      TokenTransaction.aggregate([
-        { $match: { type: 'purchase', status: 'completed' } },
-        { $group: { _id: null, total: { $sum: { $abs: '$amount' } } } }
-      ]),
-      TokenTransaction.aggregate([
-        { $match: { type: 'purchase', status: 'completed' } },
-        {
-          $lookup: {
-            from: 'tokenpackages',
-            localField: 'metadata.packageId',
-            foreignField: '_id',
-            as: 'package'
-          }
-        },
-        { $unwind: '$package' },
-        { $group: { _id: null, total: { $sum: '$package.price' } } }
-      ]),
-      ApiRequest.aggregate([
-        { $match: { timestamp: { $gte: today } } },
-        {
-          $group: {
-            _id: null,
-            requests: { $sum: 1 },
-            tokensUsed: { $sum: '$tokensUsed' }
-          }
-        }
-      ]),
-      ApiRequest.aggregate([
-        { $match: { timestamp: { $gte: thisMonth } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
-            requests: { $sum: 1 },
-            tokensUsed: { $sum: '$tokensUsed' }
-          }
-        },
-        { $sort: { _id: 1 } }
-      ]),
-      TokenTransaction.aggregate([
-        { $match: { type: 'purchase', status: 'completed' } },
-        { $group: { _id: '$metadata.packageId', count: { $sum: 1 } } },
-        { $sort: { count: -1 } },
-        { $limit: 5 },
-        {
-          $lookup: {
-            from: 'tokenpackages',
-            localField: '_id',
-            foreignField: '_id',
-            as: 'package'
-          }
-        },
-        { $unwind: '$package' }
-      ])
-    ]);
+    const [
+      totalUsers,
+      activeUsers,
+      totalTokensSold,
+      totalRevenue,
+      todayStats,
+      monthStats,
+      popularPackages
+    ] = await Promise.all([
+      TokenBalance.countDocuments(),
+      TokenBalance.countDocuments({ availableTokens: { $gt: 0 } }),
+      TokenTransaction.aggregate([
+        { $match: { type: 'purchase', status: 'completed' } },
+        { $group: { _id: null, total: { $sum: { $abs: '$amount' } } } }
+      ]),
+      TokenTransaction.aggregate([
+        { $match: { type: 'purchase', status: 'completed' } },
+        {
+          $lookup: {
+            from: 'tokenpackages',
+            localField: 'metadata.packageId',
+            foreignField: '_id',
+            as: 'package'
+          }
+        },
+        { $unwind: '$package' },
+        { $group: { _id: null, total: { $sum: '$package.price' } } }
+      ]),
+      ApiRequest.aggregate([
+        { $match: { timestamp: { $gte: today } } },
+        {
+          $group: {
+            _id: null,
+            requests: { $sum: 1 },
+            tokensUsed: { $sum: '$tokensUsed' }
+          }
+        }
+      ]),
+      ApiRequest.aggregate([
+        { $match: { timestamp: { $gte: thisMonth } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$timestamp' } },
+            requests: { $sum: 1 },
+            tokensUsed: { $sum: '$tokensUsed' }
+          }
+        },
+        { $sort: { _id: 1 } }
+      ]),
+      TokenTransaction.aggregate([
+        { $match: { type: 'purchase', status: 'completed' } },
+        { $group: { _id: '$metadata.packageId', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 5 },
+        {
+          $lookup: {
+            from: 'tokenpackages',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'package'
+          }
+        },
+        { $unwind: '$package' }
+      ])
+    ]);
 
-    res.json({
-      success: true,
-      stats: {
-        totalUsers,
-        activeUsers,
-        totalTokensSold: totalTokensSold[0]?.total || 0,
-        totalRevenue: totalRevenue[0]?.total || 0,
-        today: todayStats[0] || { requests: 0, tokensUsed: 0 },
-        monthlyChart: monthStats,
-        popularPackages: popularPackages.map(p => ({
-          name: p.package.name,
-          sold: p.count
-        }))
-      }
-    });
-  } catch (error) {
-    console.error('Error getting dashboard stats:', error);
-    res.status(500).json({ error: 'Failed to get dashboard statistics' });
-  }
+    res.json({
+      success: true,
+      stats: {
+        totalUsers,
+        activeUsers,
+        totalTokensSold: totalTokensSold[0]?.total || 0,
+        totalRevenue: totalRevenue[0]?.total || 0,
+        today: todayStats[0] || { requests: 0, tokensUsed: 0 },
+        monthlyChart: monthStats,
+        popularPackages: popularPackages.map(p => ({
+          name: p.package.name,
+          sold: p.count
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Error getting dashboard stats:', error);
+    res.status(500).json({ error: 'Failed to get dashboard statistics' });
+  }
 });
 
 // Get all users with token info
 router.get('/users', async (req, res) => {
-  try {
-    const {
-      page = 1,
-      limit = 50,
-      search = '',
-      sortBy = 'createdAt',
-      sortOrder = 'desc'
-    } = req.query;
+  try {
+    const {
+      page = 1,
+      limit = 50,
+      search = '',
+      sortBy = 'createdAt',
+      sortOrder = 'desc'
+    } = req.query;
 
-    const users = await TokenService.adminGetAllUsers({
-      page: parseInt(page),
-      limit: parseInt(limit),
-      search,
-      sortBy,
-      sortOrder: sortOrder === 'desc' ? -1 : 1
-    });
+    const users = await TokenService.adminGetAllUsers({
+      page: parseInt(page),
+      limit: parseInt(limit),
+      search,
+      sortBy,
+      sortOrder: sortOrder === 'desc' ? -1 : 1
+    });
 
-    res.json({
-      success: true,
-      ...users
-    });
-  } catch (error) {
-    console.error('Error getting users:', error);
-    res.status(500).json({ error: 'Failed to get users' });
-  }
+    res.json({
+      success: true,
+      ...users
+    });
+  } catch (error) {
+    console.error('Error getting users:', error);
+    res.status(500).json({ error: 'Failed to get users' });
+  }
 });
 
 // Get specific user details
 router.get('/users/:userId', async (req, res) => {
-  try {
-    const userDetails = await TokenService.adminGetUserDetails(req.params.userId);
-    
-    res.json({
-      success: true,
-      user: userDetails
-    });
-  } catch (error) {
-    console.error('Error getting user details:', error);
-    res.status(500).json({ error: 'Failed to get user details' });
-  }
+  try {
+    const userDetails = await TokenService.adminGetUserDetails(req.params.userId);
+
+    res.json({
+      success: true,
+      user: userDetails
+    });
+  } catch (error) {
+    console.error('Error getting user details:', error);
+    res.status(500).json({ error: 'Failed to get user details' });
+  }
 });
 
 // Credit tokens to user
 router.post('/users/:userId/credit-tokens', async (req, res) => {
-  try {
-    const { amount, reason } = req.body;
-    
-    if (!amount || amount <= 0) {
-      return res.status(400).json({ error: 'Valid amount is required' });
-    }
+  try {
+    const { amount, reason } = req.body;
 
-    const result = await TokenService.adminCreditTokens(
-      req.params.userId,
-      parseInt(amount),
-      reason
-    );
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ error: 'Valid amount is required' });
+    }
 
-    res.json({
-      success: true,
-      message: `Successfully credited ${amount} tokens`,
-      tokenBalance: result
-    });
-  } catch (error) {
-    console.error('Error crediting tokens:', error);
-    res.status(500).json({ error: 'Failed to credit tokens' });
-  }
+    const result = await TokenService.adminCreditTokens(
+      req.params.userId,
+      parseInt(amount),
+      reason
+    );
+
+    res.json({
+      success: true,
+      message: `Successfully credited ${amount} tokens`,
+      tokenBalance: result
+    });
+  } catch (error) {
+    console.error('Error crediting tokens:', error);
+    res.status(500).json({ error: 'Failed to credit tokens' });
+  }
 });
 
 // Debit tokens from user
 router.post('/users/:userId/debit-tokens', async (req, res) => {
-  try {
-    const { amount, reason } = req.body;
-    
-    if (!amount || amount <= 0) {
-      return res.status(400).json({ error: 'Valid amount is required' });
-    }
+  try {
+    const { amount, reason } = req.body;
 
-    const result = await TokenService.addTokens(
-      req.params.userId,
-      -parseInt(amount),
-      {
-        type: 'admin_debit',
-        description: reason || `Admin debited ${amount} tokens`
-      }
-    );
+    if (!amount || amount <= 0) {
+      return res.status(400).json({ error: 'Valid amount is required' });
+    }
 
-    res.json({
-      success: true,
-      message: `Successfully debited ${amount} tokens`,
-      tokenBalance: result
-    });
-  } catch (error) {
-    console.error('Error debiting tokens:', error);
-    res.status(500).json({ error: 'Failed to debit tokens' });
-  }
+    const result = await TokenService.addTokens(
+      req.params.userId,
+      -parseInt(amount),
+      {
+        type: 'admin_debit',
+        description: reason || `Admin debited ${amount} tokens`
+      }
+    );
+
+    res.json({
+      success: true,
+      message: `Successfully debited ${amount} tokens`,
+      tokenBalance: result
+    });
+  } catch (error) {
+    console.error('Error debiting tokens:', error);
+    res.status(500).json({ error: 'Failed to debit tokens' });
+  }
 });
 
 // Manage API keys
 router.get('/api-keys', async (req, res) => {
-  try {
-    const { page = 1, limit = 50, status = 'active' } = req.query;
-    
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-    const query = status !== 'all' ? { status } : {};
+  try {
+    const { page = 1, limit = 50, status = 'active' } = req.query;
 
-    const [apiKeys, totalCount] = await Promise.all([
-      ApiKey.find(query)
-        .populate('userId', 'email userName')
-        .select('-key')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(parseInt(limit))
-        .lean(),
-      ApiKey.countDocuments(query)
-    ]);
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const query = status !== 'all' ? { status } : {};
 
-    res.json({
-      success: true,
-      apiKeys,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(totalCount / parseInt(limit)),
-        totalCount
-      }
-    });
-  } catch (error) {
-    console.error('Error getting API keys:', error);
-    res.status(500).json({ error: 'Failed to get API keys' });
-  }
+    const [apiKeys, totalCount] = await Promise.all([
+      ApiKey.find(query)
+        .populate('userId', 'email userName')
+        .select('-key')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit))
+        .lean(),
+      ApiKey.countDocuments(query)
+    ]);
+
+    res.json({
+      success: true,
+      apiKeys,
+      pagination: {
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(totalCount / parseInt(limit)),
+        totalCount
+      }
+    });
+  } catch (error) {
+    console.error('Error getting API keys:', error);
+    res.status(500).json({ error: 'Failed to get API keys' });
+  }
 });
 
 // Suspend/Activate API key
 router.patch('/api-keys/:keyId/status', async (req, res) => {
-  try {
-    const { status } = req.body;
-    
-    if (!['active', 'suspended'].includes(status)) {
-      return res.status(400).json({ error: 'Invalid status' });
-    }
+  try {
+    const { status } = req.body;
 
-    const apiKey = await ApiKey.findByIdAndUpdate(
-      req.params.keyId,
-      { status, updatedAt: new Date() },
-      { new: true }
-    );
+    if (!['active', 'suspended'].includes(status)) {
+      return res.status(400).json({ error: 'Invalid status' });
+    }
 
-    if (!apiKey) {
-      return res.status(404).json({ error: 'API key not found' });
-    }
+    const apiKey = await ApiKey.findByIdAndUpdate(
+      req.params.keyId,
+      { status, updatedAt: new Date() },
+      { new: true }
+    );
 
-    res.json({
-      success: true,
-      message: `API key ${status === 'active' ? 'activated' : 'suspended'}`,
-      apiKey
-    });
-  } catch (error) {
-    console.error('Error updating API key status:', error);
-    res.status(500).json({ error: 'Failed to update API key status' });
-  }
+    if (!apiKey) {
+      return res.status(404).json({ error: 'API key not found' });
+    }
+
+    res.json({
+      success: true,
+      message: `API key ${status === 'active' ? 'activated' : 'suspended'}`,
+      apiKey
+    });
+  } catch (error) {
+    console.error('Error updating API key status:', error);
+    res.status(500).json({ error: 'Failed to update API key status' });
+  }
 });
 
 // Token packages management
 router.get('/packages', async (req, res) => {
-  try {
-    const packages = await TokenPackage.find().sort({ tokens: 1 }).lean();
-    
-    res.json({
-      success: true,
-      packages
-    });
-  } catch (error) {
-    console.error('Error getting packages:', error);
-    res.status(500).json({ error: 'Failed to get packages' });
-  }
+  try {
+    const packages = await TokenPackage.find().sort({ tokens: 1 }).lean();
+
+    res.json({
+      success: true,
+      packages
+    });
+  } catch (error) {
+    console.error('Error getting packages:', error);
+    res.status(500).json({ error: 'Failed to get packages' });
+  }
 });
 
 // Create/Update token package
 router.post('/packages', async (req, res) => {
-  try {
-    const packageData = req.body;
-    
-    if (packageData._id) {
-      // Update existing
-      const updated = await TokenPackage.findByIdAndUpdate(
-        packageData._id,
-        packageData,
-        { new: true }
-      );
-      
-      res.json({
-        success: true,
-        message: 'Package updated successfully',
-        package: updated
-      });
-    } else {
-      // Create new
-      const newPackage = new TokenPackage(packageData);
-      await newPackage.save();
-      
-      res.json({
-        success: true,
-        message: 'Package created successfully',
-        package: newPackage
-      });
-    }
-  } catch (error) {
-    console.error('Error saving package:', error);
-    res.status(500).json({ error: 'Failed to save package' });
-  }
+  try {
+    const packageData = req.body;
+
+    if (packageData._id) {
+      // Update existing
+      const updated = await TokenPackage.findByIdAndUpdate(
+        packageData._id,
+        packageData,
+        { new: true }
+      );
+
+      res.json({
+        success: true,
+        message: 'Package updated successfully',
+        package: updated
+      });
+    } else {
+      // Create new
+      const newPackage = new TokenPackage(packageData);
+      await newPackage.save();
+
+      res.json({
+        success: true,
+        message: 'Package created successfully',
+        package: newPackage
+      });
+    }
+  } catch (error) {
+    console.error('Error saving package:', error);
+    res.status(500).json({ error: 'Failed to save package' });
+  }
 });
 
 // Transaction history
 router.get('/transactions', async (req, res) => {
-  try {
-    const {
-      page = 1,
-      limit = 50,
-      type,
-      startDate,
-      endDate,
-      userId
-    } = req.query;
+  try {
+    const {
+      page = 1,
+      limit = 50,
+      type,
+      startDate,
+      endDate,
+      userId
+    } = req.query;
 
-    const query = {};
-    if (type) query.type = type;
-    if (userId) query.userId = userId;
-    if (startDate || endDate) {
-      query.createdAt = {};
-      if (startDate) query.createdAt.$gte = new Date(startDate);
-      if (endDate) query.createdAt.$lte = new Date(endDate);
-    }
+    const query = {};
+    if (type) query.type = type;
+    if (userId) query.userId = userId;
+    if (startDate || endDate) {
+      query.createdAt = {};
+      if (startDate) query.createdAt.$gte = new Date(startDate);
+      if (endDate) query.createdAt.$lte = new Date(endDate);
+    }
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
+    const skip = (parseInt(page) - 1) * parseInt(limit);
 
-    const [transactions, totalCount] = await Promise.all([
-      TokenTransaction.find(query)
-        .populate('userId', 'email userName')
-        .populate('metadata.packageId', 'name')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(parseInt(limit))
-        .lean(),
-      TokenTransaction.countDocuments(query)
-    ]);
+    const [transactions, totalCount] = await Promise.all([
+      TokenTransaction.find(query)
+        .populate('userId', 'email userName')
+        .populate('metadata.packageId', 'name')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit))
+        .lean(),
+      TokenTransaction.countDocuments(query)
+    ]);
 
-    res.json({
-      success: true,
-      transactions,
-      pagination: {
-        currentPage: parseInt(page),
-        totalPages: Math.ceil(totalCount / parseInt(limit)),
-        totalCount
-      }
-    });
-  } catch (error) {
-    console.error('Error getting transactions:', error);
-    res.status(500).json({ error: 'Failed to get transactions' });
-  }
+    res.json({
+      success: true,
+      transactions,
+      pagination: {
+        currentPage: parseInt(page),
+        totalPages: Math.ceil(totalCount / parseInt(limit)),
+        totalCount
+      }
+    });
+  } catch (error) {
+    console.error('Error getting transactions:', error);
+    res.status(500).json({ error: 'Failed to get transactions' });
+  }
 });
 
 router.get('/analytics/dashboard', adminAuth, async (req, res) => {
