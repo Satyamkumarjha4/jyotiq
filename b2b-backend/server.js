@@ -1,12 +1,31 @@
+/**
+ * --------------------------------------------
+ *            IMPORT DEPENDENCIES
+ * --------------------------------------------
+ */
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
+const { createServer } = require('http');
+const { Server } = require('socket.io');
 
-// Import database connection
+// Database & Services
 const connectDB = require('./config/database');
+// const { prisma } = require('./config/prismaClient');
 const vectorService = require('./services/vectorService');
+const { initGeminiApi } = require('./services/llmService');
+const { getRedisClient } = require('./config/redis');
 
-// Import routes
+// middleware
+const securityMiddleware = require("./middleware/security");
+const logger = require("./middleware/logger");
+const errorHandler = require("./middleware/errorHandle");
+
+/**
+ * --------------------------------------------
+ *               IMPORT ROUTES
+ * --------------------------------------------
+ */
 const rawInputRoutes = require('./routes/rawInputRoutes');
 const ruleRoutes = require('./routes/ruleRoutes');
 const frameworkRoutes = require('./routes/frameworkRoutes');
@@ -14,54 +33,92 @@ const searchRoutes = require('./routes/searchRoutes');
 const agentRoutes = require('./routes/agentRoutes');
 const subscriptionRoutes = require('./routes/subscriptionRoutes');
 const kundaliRoutes = require('./routes/kundaliRoutes');
-const authRoutes = require('./routes/authRoutes'); 
-const pptxRoutes = require('./routes/pptxRoutes'); 
+const authRoutes = require('./routes/authRoutes');
+const pptxRoutes = require('./routes/pptxRoutes');
 const thinkingProcessRoutes = require('./routes/thinkingProcessRoutes');
 const evaluationRoutes = require('./routes/evaluationRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const adminReviewRoutes = require('./routes/adminReviewRoutes');
-// Import LLM service for initialization
-const { initGeminiApi } = require('./services/llmService');
-const {test} = require("./test/connection")
 
-// In server.js
-const chatRoutes = require('./routes/chatRoutes');
+// Chat System Routes
+const chatRoutes = require('./routes/S_chatRoutes');
+const tokenRoutes = require("./routes/S_tokenRoutes");
 const reportRoutes = require('./routes/reportRoutes');
 const simpleChatRoutes = require('./routes/simpleChatRoutes');
-const { createServer } = require('http');
-const { Server } = require('socket.io');
-const app = express();
 
-// Create HTTP server
+//new chat routes
+const SsessionRoutes = require("./routes/S_sessionRoutes");
+const SchatRoutes = require("./routes/S_chatRoutes");
+const SlogRoutes = require("./routes/S_logRoutes");
+const StokenRoutes = require("./routes/S_tokenRoutes");
+
+//testing routes
+const testDataRoutes = require("./routes/S_test");
+
+
+
+/**
+ * --------------------------------------------
+ *            INITIALIZE EXPRESS + SOCKET.IO
+ * --------------------------------------------
+ */
+const app = express();
 const server = createServer(app);
 
-// Attach socket.io
 const io = new Server(server, {
   cors: { origin: "*" }
 });
 
-// Make io accessible in routes
+// Make Socket.IO available in routes
 app.set('io', io);
 
-// Initialize Gemini API
+
+/**
+ * --------------------------------------------
+ *      INITIALIZE GEMINI + VECTOR SERVICE
+ * --------------------------------------------
+ */
 initGeminiApi()
   .then(() => console.log('Gemini API initialized'))
   .catch(err => console.error('Failed to initialize Gemini API:', err));
 
-// Initialize vector service After Gemini API initialization:
 vectorService.initialize()
   .then(() => console.log('Vector service initialized'))
   .catch(err => console.error('Failed to initialize vector service:', err));
 
-// Middleware
+
+/**
+ * --------------------------------------------
+ *                GLOBAL MIDDLEWARE
+ * --------------------------------------------
+ */
 app.use(cors());
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Connect to MongoDB
-connectDB();
+// Add security middleware
+securityMiddleware(app);
+app.use(logger);
 
-// API Routes
+
+/**
+ * --------------------------------------------
+ *              CONNECT DATABASES
+ * --------------------------------------------
+ */
+try {
+  connectDB(); // MongoDB connection
+  // prisma.$connect()
+  getRedisClient();
+} catch (error) {
+  console.error('Database connection error:', error);
+}
+
+/**
+ * --------------------------------------------
+ *                REGISTER ROUTES
+ * --------------------------------------------
+ */
 app.use('/api/raw-input', rawInputRoutes);
 app.use('/api/rules', ruleRoutes);
 app.use('/api/frameworks', frameworkRoutes);
@@ -71,29 +128,55 @@ app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/kundali', kundaliRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/pptx', pptxRoutes);
+
 app.use('/api/chat', chatRoutes);
 app.use('/api/simple-chat', simpleChatRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/thinking-process', thinkingProcessRoutes);
 app.use('/api/evaluation', evaluationRoutes);
+
 app.use('/api/admin', adminRoutes);
 app.use('/api/admin/reviews', adminReviewRoutes);
+app.use("/api/token", tokenRoutes);
+
+app.use("/api/new/session", SsessionRoutes);
+app.use("/api/new/chat", SchatRoutes);
+app.use("/api/new/logs", SlogRoutes);
+app.use("/api/new/token", StokenRoutes);
+
+app.use("/api/kundli", testDataRoutes);
+
+/**
+ * --------------------------------------------
+ *          TEST CONNECTION ENDPOINT
+ * --------------------------------------------
+ */
+app.get("/", (req, res) => res.send("Astro Chat Server Running 🚀"));
+
+app.use(errorHandler);
 
 app.get('/connect', async (req, res) => {
   try {
-    const result = await test();
-    res.status(200).json({ message: 'Database connection successful', result });
+    const result = await test(); // Assuming test() is defined elsewhere
+    res.status(200).json({
+      message: 'Database connection successful',
+      result
+    });
   } catch (error) {
     console.error('Database connection error:', error);
     res.status(500).json({ error: 'Database connection failed' });
   }
 });
 
-// Add migration API route
-app.post('/api/migrate-frameworks', async (req, res) => { 
+
+/**
+ * --------------------------------------------
+ *         MIGRATION ENDPOINT (MANUAL TRIGGER)
+ * --------------------------------------------
+ */
+app.post('/api/migrate-frameworks', async (req, res) => {
   try {
-    // Dynamically import the migration function to avoid running on server start
-    const migrateFrameworksToPinecone = require('./scripts/migrateExistingFrameworks').migrateFrameworksToPinecone;
+    const { migrateFrameworksToPinecone } = require('./scripts/migrateExistingFrameworks');
     await migrateFrameworksToPinecone();
     res.status(200).json({ message: 'Migration completed successfully!' });
   } catch (error) {
@@ -102,15 +185,26 @@ app.post('/api/migrate-frameworks', async (req, res) => {
   }
 });
 
-// Health check
+
+/**
+ * --------------------------------------------
+ *                HEALTH CHECK
+ * --------------------------------------------
+ */
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', message: 'Server is running' });
 });
 
-// Start the server
+
+/**
+ * --------------------------------------------
+ *                 START SERVER
+ * --------------------------------------------
+ */
 const PORT = process.env.PORT || 3000;
-server.listen(PORT,'0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Server running on port ${PORT}`);
 });
 
-module.exports = app; // For testing purposes
+module.exports = app;
