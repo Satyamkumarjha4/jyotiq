@@ -1,11 +1,11 @@
 // src/routes/token.routes.js
 const express = require("express");
 const router = express.Router();
-
+const g_authenticate=require("../middleware/g_middleware")
 const tokenController = require("../controllers/S_tokenController");
 
 // CREDIT TOKENS
-router.post("/credit", tokenController.creditTokens);
+router.post("/credit", g_authenticate,tokenController.creditTokens);
 
 // DEBIT TOKENS
 router.post("/debit", tokenController.debitTokens);
