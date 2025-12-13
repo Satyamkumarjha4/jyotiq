@@ -1,4 +1,8 @@
 // middleware/tokenAuth.js
+/**
+ * Token authentication and management middleware
+ * Handles token checking, API key validation, and token deduction
+ */
 const TokenService = require('../services/TokenService');
 
 /**
@@ -35,8 +39,11 @@ const checkTokens = (requiredTokens = 1) => {
       req.tokenInfo = tokenCheck;
       next();
     } catch (error) {
-      console.error('Token check error:', error);
-      res.status(500).json({ error: 'Token validation failed' });
+      console.error('[TOKEN_AUTH] Token check error:', error);
+      res.status(500).json({ 
+        error: 'Token validation failed',
+        message: process.env.NODE_ENV === 'development' ? error.message : 'Internal server error'
+      });
     }
   };
 };
@@ -107,8 +114,11 @@ const validateApiKey = async (req, res, next) => {
 
     next();
   } catch (error) {
-    console.error('API key validation error:', error);
-    res.status(500).json({ error: 'API key validation failed' });
+    console.error('[TOKEN_AUTH] API key validation error:', error);
+    res.status(500).json({ 
+      error: 'API key validation failed',
+      message: process.env.NODE_ENV === 'development' ? error.message : 'Internal server error'
+    });
   }
 };
 
@@ -173,8 +183,9 @@ const deductTokens = (tokensToDeduct = 1) => {
             });
           }
         } catch (error) {
-          console.error('Token deduction error:', error);
+          console.error('[TOKEN_AUTH] Token deduction error:', error);
           // Don't fail the response if token deduction fails
+          // Log error for monitoring but continue with response
         }
       }
 

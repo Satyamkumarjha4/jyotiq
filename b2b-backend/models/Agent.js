@@ -124,7 +124,7 @@ agentSchema.virtual('usageSummary').get(function() {
 
 // Index for better performance
 agentSchema.index({ category: 1, isActive: 1 });
-agentSchema.index({ name: 1 });
+// agentSchema.index({ name: 1 });
 agentSchema.index({ assignedFrameworks: 1 });
 agentSchema.index({ isSystemAgent: 1, isActive: 1 });
 

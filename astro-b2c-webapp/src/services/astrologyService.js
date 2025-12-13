@@ -1,7 +1,7 @@
 // Astrology API Service
 import { authService } from './authService';
 
-const ASTRO_API_BASE = 'https://app.astroraag.com/api';
+const ASTRO_API_BASE = import.meta.env.VITE_ASTRO_API_BASE_URL;
 
 class AstrologyService {
   // Helper to get user location or default coordinates

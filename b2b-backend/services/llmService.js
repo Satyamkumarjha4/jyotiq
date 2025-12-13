@@ -1,3 +1,4 @@
+// import axios from 'axios';
 const axios = require('axios');
 
 
@@ -26,94 +27,127 @@ Return a JSON response in this exact format:
  * @param {string} content - The raw astrological text to analyze.
  * @returns {Promise<Object>} - Parsed JSON response from the LLM.
  */
+const { GoogleGenerativeAI } = require("@google/generative-ai");
+// import { GoogleGenerativeAI } from "@google/generative-ai";
+
+// Initialize Gemini AI (gracefully handle missing API key)
+let genAI = null;
+try {
+  if (process.env.GEMINI_API_KEY) {
+    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  } else {
+    console.warn('[GEMINI] GEMINI_API_KEY not set. Gemini API will be disabled.');
+  }
+} catch (error) {
+  console.warn('[GEMINI] Failed to initialize Gemini AI:', error.message);
+}
+
 const callLLMApi = async (content) => {
-  try {
-    // Use the LLM prompt we designed earlier
-    const prompt = `
-    You are a specialized assistant for extracting structured astrological knowledge from text. Your task is to convert astrological texts, rules, and insights into a structured format for database storage.
-
-    Analyze the following astrological text carefully and extract rules, principles, or insights within it:
-
-    ${content}
-
-    Return the extracted data in JSON format following this structure:
-    {
-      "extracted_rules": [
-        {
-          "rule_id": "string or number",
-          "category": "string",
-          "sub_category": "string or null",
-          "houses_involved": ["array of strings"],
-          "planets_involved": ["array of strings"],
-          "lagnas_involved": ["array of strings or null"],
-          "condition": "string",
-          "effect": "string",
-          "related_questions": ["array of strings or null"],
-          "tags": ["array of strings"]
-        }
-      ],
-      "meta_information": {
-        "source_type": "book/manuscript/consultation notes",
-        "confidence_level": "number between 0-1",
-        "extraction_notes": "string or null"
-      }
+    if (!genAI) {
+      throw new Error('Gemini API not initialized. Please set GEMINI_API_KEY environment variable.');
     }
+    
+    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || 'gemini-pro' });
 
-    If the text contains a step-by-step analysis framework, also include:
-    {
-      "analysis_framework": {
-        "title": "string",
-        "category": "string",
-        "main_question": "string",
-        "client_profile": "string",
-        "analysis_steps": [
-          {
-            "step_number": "number",
-            "description": "string",
-            "chart": "string",
-            "houses_to_examine": ["array of strings"],
-            "planets_to_examine": ["array of strings"],
-            "aspects_to_consider": ["array of strings"],
-            "conditions_to_look_for": ["array of strings"],
-            "interpretations": ["array of strings"]
-          }
-        ],
-        "tags": ["array of strings"]
-      }
-    }
+    const result = await model.generateContent(content);
+    const llmResponse = result.response.text();
 
-    Only return the JSON, no other text.
-    `;
-
-    // Call your LLM API (e.g., OpenAI, Claude, etc.)
-    const response = await axios.post(process.env.LLM_API_ENDPOINT, {
-      model: process.env.LLM_MODEL, // e.g., "claude-3-opus-20240229"
-      messages: [
-        { role: "user", content: prompt }
-      ],
-      max_tokens: 4000,
-      temperature: 0.2 // Lower temperature for more deterministic outputs
-    }, {
-      headers: {
-        'Authorization': `Bearer ${process.env.LLM_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
-    });
-
-    // Extract and parse the JSON from the LLM response
-    const llmResponse = response.data.content || response.data.choices[0].message.content;
-
-    // Extract JSON from the response (in case LLM returns text with JSON)
-    const jsonMatch = llmResponse.match(/```json\n([\s\S]*?)\n```/) ||
-      llmResponse.match(/{[\s\S]*}/);
+    const jsonMatch = llmResponse.match(/```json\n([\s\S]*?)\n```/) || llmResponse.match(/{[\s\S]*}/);
 
     const jsonString = jsonMatch ? jsonMatch[1] || jsonMatch[0] : llmResponse;
+
     return JSON.parse(jsonString);
-  } catch (error) {
-    console.error('Error calling LLM API:', error);
-    throw new Error('Failed to process with LLM: ' + error.message);
-  }
 };
+
+
+// const callLLMApi = async (content) => {
+//   try {
+//     // Use the LLM prompt we designed earlier
+//     const prompt = `
+//     You are a specialized assistant for extracting structured astrological knowledge from text. Your task is to convert astrological texts, rules, and insights into a structured format for database storage.
+
+//     Analyze the following astrological text carefully and extract rules, principles, or insights within it:
+
+//     ${content}
+
+//     Return the extracted data in JSON format following this structure:
+//     {
+//       "extracted_rules": [
+//         {
+//           "rule_id": "string or number",
+//           "category": "string",
+//           "sub_category": "string or null",
+//           "houses_involved": ["array of strings"],
+//           "planets_involved": ["array of strings"],
+//           "lagnas_involved": ["array of strings or null"],
+//           "condition": "string",
+//           "effect": "string",
+//           "related_questions": ["array of strings or null"],
+//           "tags": ["array of strings"]
+//         }
+//       ],
+//       "meta_information": {
+//         "source_type": "book/manuscript/consultation notes",
+//         "confidence_level": "number between 0-1",
+//         "extraction_notes": "string or null"
+//       }
+//     }
+
+//     If the text contains a step-by-step analysis framework, also include:
+//     {
+//       "analysis_framework": {
+//         "title": "string",
+//         "category": "string",
+//         "main_question": "string",
+//         "client_profile": "string",
+//         "analysis_steps": [
+//           {
+//             "step_number": "number",
+//             "description": "string",
+//             "chart": "string",
+//             "houses_to_examine": ["array of strings"],
+//             "planets_to_examine": ["array of strings"],
+//             "aspects_to_consider": ["array of strings"],
+//             "conditions_to_look_for": ["array of strings"],
+//             "interpretations": ["array of strings"]
+//           }
+//         ],
+//         "tags": ["array of strings"]
+//       }
+//     }
+
+//     Only return the JSON, no other text.
+//     `;
+
+//     // Call your LLM API (e.g., OpenAI, Claude, etc.)
+//     const response = await axios.post(process.env.LLM_API_ENDPOINT, {
+//       model: process.env.LLM_MODEL, // e.g., "claude-3-opus-20240229"
+//       messages: [
+//         { role: "user", content: prompt }
+//       ],
+//       max_tokens: 4000,
+//       temperature: 0.2 // Lower temperature for more deterministic outputs
+//     }, {
+//       headers: {
+//         'Authorization': `Bearer ${process.env.LLM_API_KEY}`,
+//         'Content-Type': 'application/json'
+//       }
+//     });
+
+//     // Extract and parse the JSON from the LLM response
+//     const llmResponse = response.data.content || response.data.choices[0].message.content;
+
+//     // Extract JSON from the response (in case LLM returns text with JSON)
+//     const jsonMatch = llmResponse.match(/```json\n([\s\S]*?)\n```/) ||
+//       llmResponse.match(/{[\s\S]*}/);
+
+//     const jsonString = jsonMatch ? jsonMatch[1] || jsonMatch[0] : llmResponse;
+//     return JSON.parse(jsonString);
+//   } catch (error) {
+//     console.error('Error calling LLM API:', error);
+//     throw new Error('Failed to process with LLM: ' + error.message);
+//   }
+// };
 
 /**
  * Wrapper for the Gemini API integration.
@@ -126,15 +160,29 @@ let callGeminiApiStream; // For streaming responses
 let callGeminiApiCustom;
 const initGeminiApi = async () => {
   try {
+    // Check if Gemini API key is configured
+    if (!process.env.GEMINI_API_KEY) {
+      console.warn('⚠️  GEMINI_API_KEY not set. Gemini API will be disabled.');
+      console.warn('   Set GEMINI_API_KEY in your .env file to enable Gemini features.');
+      return;
+    }
+
+    // Verify genAI was initialized
+    if (!genAI) {
+      console.warn('⚠️  Gemini AI client not initialized. Gemini API will be disabled.');
+      return;
+    }
+
     const module = await import('../llmServices/geminiApi.mjs');
     callGeminiApi = module.callGeminiApi;
     callGeminiApiForAgent = module.callGeminiApiForAgent;
     callGeminiApiStream = module.callGeminiApiStream;
     callGeminiApiCustom = module.callGeminiApiCustom;
-    console.log('Gemini API initialized');
+    console.log('✅ Gemini API initialized');
   } catch (error) {
-    console.error('Failed to initialize Gemini API:', error);
-    throw error;
+    console.warn('⚠️  Failed to initialize Gemini API:', error.message);
+    console.warn('   Server will continue without Gemini features.');
+    // Don't throw - allow server to start without Gemini
   }
 };
 

@@ -8,6 +8,15 @@ class VectorService {
 
   async initialize() {
     try {
+      // Check if Pinecone API key is configured
+      if (!process.env.PINECONE_API_KEY || !process.env.PINECONE_INDEX_NAME) {
+        console.warn('⚠️  Pinecone API key or index name not found. Vector service will be disabled.');
+        console.warn('   Set PINECONE_API_KEY and PINECONE_INDEX_NAME to enable vector search.');
+        this.pinecone = null;
+        this.index = null;
+        return;
+      }
+
       // Initialize Pinecone
       this.pinecone = new Pinecone({
         apiKey: process.env.PINECONE_API_KEY,
@@ -19,8 +28,11 @@ class VectorService {
 
       console.log('✅ Vector service initialized successfully');
     } catch (error) {
-      console.error('❌ Failed to initialize vector service:', error);
-      throw error;
+      console.warn('⚠️  Failed to initialize vector service:', error.message);
+      console.warn('   Vector search will be disabled. Set PINECONE_API_KEY to enable.');
+      // Don't throw - allow server to start without vector service
+      this.pinecone = null;
+      this.index = null;
     }
   }
 

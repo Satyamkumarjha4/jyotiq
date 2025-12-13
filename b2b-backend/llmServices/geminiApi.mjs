@@ -553,7 +553,7 @@ Return JSON with this structure:
 async function callLLMApi(content) {
   console.log("🔁 callLLMApi called with content");
   return callGeminiApi(content, {
-    apiKey: process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY || process.env.LLM_API_KEY,
+    apiKey: process.env.GOOGLE_API_KEY || process.env.GEMINI_API_KEY,
     model: process.env.GEMINI_MODEL || "gemini-2.0-flash"
   });
 }
