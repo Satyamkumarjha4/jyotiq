@@ -2,7 +2,7 @@
 const express = require("express");
 const router = express.Router();
 const sessionsController = require("../controllers/S_sessionController");
-const {g_authenticate} = require("../middleware/g_authenticate");
+ const {g_authenticate} = require("../middleware/g_middleware");
 // CREATE NEW SESSION
 router.post("/create",g_authenticate, sessionsController.createSession);
 

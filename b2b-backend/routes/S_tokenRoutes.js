@@ -1,7 +1,7 @@
 // src/routes/token.routes.js
 const express = require("express");
 const router = express.Router();
-const {g_authenticate} = require("../middleware/g_authenticate");
+ const {g_authenticate} = require("../middleware/g_middleware");
 const tokenController = require("../controllers/S_tokenController");
 
 // CREDIT TOKENS
