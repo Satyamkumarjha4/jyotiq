@@ -109,7 +109,13 @@ app.use(logger);
 try {
   connectDB(); // MongoDB connection
   // prisma.$connect()
-  getRedisClient();
+  
+  // Initialize Redis (gracefully handles if not available)
+  try {
+    getRedisClient();
+  } catch (redisError) {
+    console.warn('[SERVER] Redis initialization skipped:', redisError.message);
+  }
 } catch (error) {
   console.error('Database connection error:', error);
 }

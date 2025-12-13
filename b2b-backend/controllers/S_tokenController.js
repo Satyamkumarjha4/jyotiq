@@ -87,24 +87,70 @@ module.exports.debitTokens = async (req, res, next) => {
   }
 };
 
-// 🧾 GET CURRENT WALLET BALANCE
+// 🧾 GET CURRENT WALLET BALANCE (by userId param)
 module.exports.getWallet = async (req, res, next) => {
   try {
     const { userId } = req.params;
-    if (!userId) return res.status(400).json({ error: "userId required" });
+    if (!userId) {
+      return res.status(400).json({ 
+        success: false,
+        error: "USER_ID_REQUIRED",
+        message: "userId required in URL params"
+      });
+    }
 
     let wallet = await TokenWallet.findOne({ userId });
 
     if (!wallet) {
       // Auto-create wallet with 0 balance
-      wallet = await TokenWallet.create({ userId, balance: 0 });
+      wallet = await TokenWallet.create({ userId, balance: 0, currency: "tokens" });
     }
 
     return res.json({
       success: true,
+      balance: wallet.balance,
       wallet,
     });
   } catch (err) {
+    console.error("[TOKEN] Get wallet error:", err);
+    next(err);
+  }
+};
+
+// 🧾 GET CURRENT USER BALANCE (from authenticated user)
+module.exports.getCurrentUserBalance = async (req, res, next) => {
+  try {
+    // Get userId from authenticated user
+    const userId = req.user?.id?.toString() || 
+                   req.user?._id?.toString() || 
+                   req.user?.userId?.toString() ||
+                   req.body?.userId ||
+                   req.params?.userId;
+
+    if (!userId) {
+      return res.status(400).json({ 
+        success: false,
+        error: "USER_ID_REQUIRED",
+        message: "userId not found in request. Please ensure you are authenticated."
+      });
+    }
+
+    let wallet = await TokenWallet.findOne({ userId });
+
+    if (!wallet) {
+      // Auto-create wallet with 0 balance
+      wallet = await TokenWallet.create({ userId, balance: 0, currency: "tokens" });
+    }
+
+    return res.json({
+      success: true,
+      balance: wallet.balance,
+      currency: wallet.currency,
+      userId: wallet.userId,
+      updatedAt: wallet.updatedAt,
+    });
+  } catch (err) {
+    console.error("[TOKEN] Get current user balance error:", err);
     next(err);
   }
 };

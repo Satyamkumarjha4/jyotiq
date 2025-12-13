@@ -3,6 +3,7 @@
 const prisma = require("../config/prismaClient"); // only used to get user birth details
 const ChatSession = require("../models/S_ChatSession");
 const OperationLog = require("../models/S_OperationLog");
+const { logOperation } = require("../utils/operationLog"); // Non-blocking log helper
 
 const { getRedisClient } = require("../config/redis");
 
@@ -125,14 +126,49 @@ module.exports = {
   ---------------------------------------------------------- */
   async createSession(req, res, next) {
     try {
-      const { userId, category, title } = req.body;
+      // Get userId from body, params, or authenticated user
+      const userId = req.body?.userId || req.params?.userId || req.user?.id || req.user?._id?.toString();
+      const { category, title } = req.body;
 
-      if (!userId || !category) {
-        return res.status(400).json({ error: "userId and category required" });
+      // Validate inputs early (before any async operations)
+      if (!userId) {
+        return res.status(400).json({ 
+          success: false,
+          error: "USER_ID_REQUIRED",
+          message: "userId is required in request body, params, or authentication"
+        });
+      }
+
+      if (!category) {
+        return res.status(400).json({ 
+          success: false,
+          error: "CATEGORY_REQUIRED",
+          message: "category is required (e.g., 'marriage', 'career', 'health')"
+        });
+      }
+
+      // Validate category is one of the allowed values
+      const allowedCategories = ['marriage', 'career', 'health', 'love', 'travel', 'wealth', 'general'];
+      if (!allowedCategories.includes(category)) {
+        return res.status(400).json({
+          success: false,
+          error: "INVALID_CATEGORY",
+          message: `category must be one of: ${allowedCategories.join(', ')}`
+        });
       }
 
       /* STEP 1 — Fetch Birth Details from SQL */
-      const userBirthData = await getUserBirthDetails(userId);
+      let userBirthData;
+      try {
+        userBirthData = await getUserBirthDetails(userId);
+      } catch (error) {
+        console.error(`[SESSION] Failed to fetch birth details for user ${userId}:`, error);
+        return res.status(404).json({
+          success: false,
+          error: "USER_NOT_FOUND",
+          message: `User ${userId} not found in database. Please ensure user exists in Astroraag system.`
+        });
+      }
 
       /* STEP 2 — Required chart types */
       const requiredCharts = chartsForCategory(category);
@@ -141,7 +177,7 @@ module.exports = {
       let charts = await getCachedCharts(userId, category);
 
       if (!charts) {
-        await OperationLog.create({
+        logOperation({
           level: "info",
           event: "cache_miss",
           message: `Cache miss for ${userId}-${category}`,
@@ -149,23 +185,36 @@ module.exports = {
         });
 
         /* STEP 4 — Fetch from PyJhora */
-        const apiResult = await fetchChartsFromPyJhora(userBirthData, category);
+        let apiResult;
+        try {
+          apiResult = await fetchChartsFromPyJhora(userBirthData, category);
+        } catch (error) {
+          console.error(`[SESSION] PyJhora API error for user ${userId}:`, error);
+          return res.status(500).json({
+            success: false,
+            error: "CHART_FETCH_FAILED",
+            message: "Failed to fetch astrological charts. Please try again later."
+          });
+        }
 
         charts = {};
         for (let key of requiredCharts) {
-          if (apiResult[key]) charts[key] = apiResult[key];
+          if (apiResult && apiResult[key]) charts[key] = apiResult[key];
         }
 
-        await setCachedCharts(userId, category, charts);
+        // Only cache if we got valid charts
+        if (Object.keys(charts).length > 0) {
+          await setCachedCharts(userId, category, charts);
+        }
 
-        await OperationLog.create({
+        logOperation({
           level: "info",
           event: "cache_set",
           message: `PyHora data cached for ${userId}-${category}`,
           meta: { userId, category }
         });
       } else {
-        await OperationLog.create({
+        logOperation({
           level: "info",
           event: "cache_hit",
           message: `Cache hit for ${userId}-${category}`,
@@ -177,34 +226,88 @@ module.exports = {
       const snapshot = buildSnapshot(charts);
 
       /* STEP 6 — Create Mongo Session */
-      const session = await ChatSession.create({
-        userId: String(userId),   // IMPORTANT FIX
-        category,
-        title: title || `${category} session`,
-        kundliSnapshot: snapshot,
-        charts,
-        modelConfig: {
-          modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
-          temperature: 0.2,
-          maxTokens: 800
-        }
-      });
+      let session;
+      let sessionId;
+      
+      try {
+        // Try to create session in MongoDB with timeout
+        const createPromise = ChatSession.create({
+          userId: String(userId),
+          category,
+          title: title || `${category} session`,
+          kundliSnapshot: snapshot,
+          charts,
+          modelConfig: {
+            modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
+            temperature: 0.2,
+            maxTokens: 800
+          }
+        });
 
-      await OperationLog.create({
-        sessionId: session._id,
+        // Add timeout to prevent hanging (5 seconds)
+        const timeoutPromise = new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('MongoDB operation timed out')), 5000);
+        });
+
+        session = await Promise.race([createPromise, timeoutPromise]);
+        sessionId = session._id.toString();
+      } catch (mongoError) {
+        // If MongoDB is not available or times out, create a temporary session
+        const isTimeout = mongoError.message && (
+          mongoError.message.includes('buffering timed out') || 
+          mongoError.message.includes('timed out') ||
+          mongoError.message.includes('MongoDB operation timed out')
+        );
+        
+        if (isTimeout || mongoError.name === 'MongooseError') {
+          console.warn(`[SESSION] MongoDB not available or timed out for user ${userId}:`, mongoError.message);
+          console.warn(`[SESSION] Creating temporary session (not persisted to database)`);
+          
+          // Generate a temporary session ID
+          const crypto = require('crypto');
+          sessionId = `temp_${crypto.randomBytes(12).toString('hex')}`;
+          
+          session = {
+            _id: sessionId,
+            userId: String(userId),
+            category,
+            title: title || `${category} session`,
+            kundliSnapshot: snapshot,
+            charts,
+            modelConfig: {
+              modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
+              temperature: 0.2,
+              maxTokens: 800
+            },
+            isTemporary: true // Flag to indicate this is not persisted
+          };
+        } else {
+          // For other unexpected errors, throw
+          throw mongoError;
+        }
+      }
+
+      logOperation({
+        sessionId: sessionId,
+        userId: String(userId),
         level: "info",
         event: "create_session",
-        message: `Session created for user ${userId}`,
+        message: `Session created for user ${userId}${session.isTemporary ? ' (temporary - MongoDB not available)' : ''}`,
       });
 
       return res.json({
         success: true,
-        sessionId: session._id,
+        sessionId: sessionId,
         snapshot,
-        charts
+        charts: charts || {},
+        message: session.isTemporary 
+          ? "Session created successfully (temporary - MongoDB not available)" 
+          : "Session created successfully",
+        isTemporary: session.isTemporary || false
       });
 
     } catch (err) {
+      console.error("[SESSION] Create session error:", err);
       next(err);
     }
   },
@@ -246,7 +349,7 @@ module.exports = {
         { new: true }
       );
 
-      await OperationLog.create({
+      logOperation({
         sessionId,
         level: "info",
         event: "archive_session",

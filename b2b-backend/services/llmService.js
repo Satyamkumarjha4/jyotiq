@@ -30,10 +30,24 @@ Return a JSON response in this exact format:
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 // import { GoogleGenerativeAI } from "@google/generative-ai";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+// Initialize Gemini AI (gracefully handle missing API key)
+let genAI = null;
+try {
+  if (process.env.GEMINI_API_KEY) {
+    genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+  } else {
+    console.warn('[GEMINI] GEMINI_API_KEY not set. Gemini API will be disabled.');
+  }
+} catch (error) {
+  console.warn('[GEMINI] Failed to initialize Gemini AI:', error.message);
+}
 
 const callLLMApi = async (content) => {
-    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL });
+    if (!genAI) {
+      throw new Error('Gemini API not initialized. Please set GEMINI_API_KEY environment variable.');
+    }
+    
+    const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || 'gemini-pro' });
 
     const result = await model.generateContent(content);
     const llmResponse = result.response.text();
@@ -146,15 +160,29 @@ let callGeminiApiStream; // For streaming responses
 let callGeminiApiCustom;
 const initGeminiApi = async () => {
   try {
+    // Check if Gemini API key is configured
+    if (!process.env.GEMINI_API_KEY) {
+      console.warn('⚠️  GEMINI_API_KEY not set. Gemini API will be disabled.');
+      console.warn('   Set GEMINI_API_KEY in your .env file to enable Gemini features.');
+      return;
+    }
+
+    // Verify genAI was initialized
+    if (!genAI) {
+      console.warn('⚠️  Gemini AI client not initialized. Gemini API will be disabled.');
+      return;
+    }
+
     const module = await import('../llmServices/geminiApi.mjs');
     callGeminiApi = module.callGeminiApi;
     callGeminiApiForAgent = module.callGeminiApiForAgent;
     callGeminiApiStream = module.callGeminiApiStream;
     callGeminiApiCustom = module.callGeminiApiCustom;
-    console.log('Gemini API initialized');
+    console.log('✅ Gemini API initialized');
   } catch (error) {
-    console.error('Failed to initialize Gemini API:', error);
-    throw error;
+    console.warn('⚠️  Failed to initialize Gemini API:', error.message);
+    console.warn('   Server will continue without Gemini features.');
+    // Don't throw - allow server to start without Gemini
   }
 };
 
