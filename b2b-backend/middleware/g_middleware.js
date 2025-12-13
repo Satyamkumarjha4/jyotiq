@@ -60,17 +60,29 @@ module.exports.g_authenticate = async (req, res, next) => {
     }
 
     // 4. Try to get user from MongoDB (primary user system)
+    // Only try MongoDB if userId looks like a MongoDB ObjectId (24 hex characters)
     try {
-      const User = require("../models/User");
-      const user = await User.findById(userId);
+      const mongoose = require("mongoose");
+      const isValidObjectId = mongoose.Types.ObjectId.isValid(userId);
+      
+      if (isValidObjectId) {
+        const User = require("../models/User");
+        const user = await User.findById(userId);
 
-      if (user) {
-        req.user = user;
-        req.userId = userId;
-        return next();
+        if (user) {
+          req.user = user;
+          req.userId = userId;
+          return next();
+        }
+      } else {
+        // userId is not a valid MongoDB ObjectId (likely a Prisma integer ID)
+        // Skip MongoDB lookup and try Prisma instead
       }
     } catch (mongoError) {
-      console.warn("[G_AUTH] MongoDB user lookup failed:", mongoError.message);
+      // Only log if it's not a cast error (expected for non-ObjectId strings)
+      if (!mongoError.message.includes("Cast to ObjectId")) {
+        console.warn("[G_AUTH] MongoDB user lookup failed:", mongoError.message);
+      }
     }
 
     // 5. If MongoDB user not found, try Prisma (Astroraag system)
