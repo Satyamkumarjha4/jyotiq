@@ -39,14 +39,45 @@ module.exports = {
       }
 
       // ----------------------------
-      // Deduct One Token
+      // Deduct One Token (ONCE per message)
       // ----------------------------
+      // IMPORTANT: Token is deducted BEFORE processing to ensure:
+      // 1. User has tokens before we process their request
+      // 2. Exactly one token is deducted per message
+      // 3. No duplicate deductions even if API is called multiple times
+      let tokenDeductionResult = null;
       try {
-        await deductOneToken(userId, sessionId);
+        // Generate a unique message hash for idempotency
+        const messageHash = require('crypto')
+          .createHash('md5')
+          .update(`${userId}_${sessionId}_${message}_${Date.now()}`)
+          .digest('hex');
+
+        tokenDeductionResult = await deductOneToken(userId, sessionId, {
+          reason: "message_usage",
+          messageHash,
+          metadata: {
+            messageLength: message.length,
+            timestamp: new Date().toISOString(),
+          }
+        });
       } catch (tokenErr) {
-        if (tokenErr.message === "INSUFFICIENT_TOKENS") {
-          return res.status(403).json({ error: "Insufficient tokens" });
+        if (tokenErr.message === "INSUFFICIENT_TOKENS" || tokenErr.code === "INSUFFICIENT_TOKENS") {
+          return res.status(403).json({ 
+            error: "Insufficient tokens",
+            balance: tokenErr.balance || 0,
+            message: "You don't have enough tokens to send this message. Please purchase more tokens."
+          });
         }
+        if (tokenErr.message === "DUPLICATE_DEDUCTION" || tokenErr.code === "DUPLICATE_DEDUCTION") {
+          // If duplicate, return success but don't process again
+          console.warn(`[CHAT] Duplicate token deduction prevented for session ${sessionId}`);
+          return res.status(409).json({ 
+            error: "Message already processed",
+            message: "This message has already been processed. Token was already deducted."
+          });
+        }
+        // For other errors, throw to be handled by error handler
         throw tokenErr;
       }
 

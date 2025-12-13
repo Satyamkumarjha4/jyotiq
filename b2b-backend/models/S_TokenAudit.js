@@ -7,7 +7,9 @@ const TokenAuditSchema = new Schema({
   delta: { type: Number, required: true },
   reason: String,
   referenceId: String,
+  balanceBefore: Number,
   balanceAfter: Number,
+  metadata: Schema.Types.Mixed,
 }, { timestamps: { createdAt: true, updatedAt: false } });
 
 module.exports = mongoose.models.TokenAudit || mongoose.model("TokenAudit", TokenAuditSchema);
