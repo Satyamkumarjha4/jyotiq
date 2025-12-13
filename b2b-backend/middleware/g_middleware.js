@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const prisma = require("../prisma"); // adjust path if needed
+const prisma = require("../config/prismaClient"); // adjust path if needed
 
 module.exports.g_authenticate = async (req, res, next) => {
   try {

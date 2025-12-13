@@ -1,28 +1,81 @@
-// src/controllers/sessions.controller.js
+// src/controllers/S_sessionController.js
 
-const prisma = require("../config/prismaClient");
+const prisma = require("../config/prismaClient"); // only used to get user birth details
 const ChatSession = require("../models/S_ChatSession");
 const OperationLog = require("../models/S_OperationLog");
+
 const { getRedisClient } = require("../config/redis");
-const { buildPlainEnglishSnapshotFromKundli } = require("../services/S_snapshotBuilder");
-const { kundliSnapshotTTL } = require("../config/index");
+
+// services
+const { fetchChartsFromPyJhora } = require("../services/S_pyjhora");
+const { chartsForCategory } = require("../services/S_categorySelector");
+const { buildSnapshot } = require("../services/S_snapshotBuilder");
 
 const redis = getRedisClient();
+const REDIS_TTL = 60 * 60 * 24; // 24 hours
 
-function serialize(obj) {
-  return JSON.parse(
-    JSON.stringify(obj, (_key, value) =>
-      typeof value === "bigint" ? value.toString() : value
-    )
-  );
+
+/* ---------------------------------------------------------
+   DATE / TIME EXTRACTORS (SAFE)
+---------------------------------------------------------- */
+function extractDate(input) {
+  if (!input) return null;
+
+  // Date object
+  if (input instanceof Date) {
+    return input.toISOString().split("T")[0];
+  }
+
+  const str = String(input).trim();
+
+  if (str.includes(" ")) {
+    return str.split(" ")[0];
+  }
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return str;
+  }
+
+  if (str.includes("T")) {
+    return str.split("T")[0];
+  }
+
+  return null;
 }
 
-/* ============================================
+function extractTime(input) {
+  if (!input) return null;
+
+  if (input instanceof Date) {
+    return input.toTimeString().split(" ")[0];
+  }
+
+  const str = String(input).trim();
+
+  if (str.includes(" ")) {
+    return str.split(" ")[1];
+  }
+
+  if (/^\d{2}:\d{2}(:\d{2})?$/.test(str)) {
+    return str;
+  }
+
+  if (str.includes("T")) {
+    return str.split("T")[1].split(".")[0];
+  }
+
+  return null;
+}
+
+
+/* ---------------------------------------------------------
    Redis Helpers
-============================================ */
-async function getCachedSnapshotByKundliId(kundliId) {
+---------------------------------------------------------- */
+async function getCachedCharts(userId, category) {
   if (!redis) return null;
-  const raw = await redis.get(`kundli_snapshot:${kundliId}`);
+
+  const key = `pyjhora:${userId}:${category}`;
+  const raw = await redis.get(key);
   if (!raw) return null;
 
   try {
@@ -32,131 +85,123 @@ async function getCachedSnapshotByKundliId(kundliId) {
   }
 }
 
-async function setCachedSnapshotByKundliId(kundliId, snapshot) {
+async function setCachedCharts(userId, category, charts) {
   if (!redis) return;
-  await redis.set(
-    `kundli_snapshot:${kundliId}`,
-    JSON.stringify(snapshot),
-    "EX",
-    kundliSnapshotTTL
-  );
+
+  const key = `pyjhora:${userId}:${category}`;
+  await redis.set(key, JSON.stringify(charts), "EX", REDIS_TTL);
 }
 
-/* ============================================
-   Fetch Kundli Snapshot from SQL (Prisma)
-============================================ */
-async function fetchKundaliSnapshotFromDB(kundliId) {
-  const [birthChart, dasha, divisional, navatara] = await Promise.all([
-    prisma.birth_chart_data.findFirst({
-      where: { user_id: kundliId },
-    }),
 
-    prisma.dasha_data.findFirst({
-      where: { user_id: kundliId },
-    }),
+/* ---------------------------------------------------------
+   Fetch Birth Details From SQL
+---------------------------------------------------------- */
+async function getUserBirthDetails(userId) {
+  const user = await prisma.sso_login.findUnique({
+    where: { id: Number(userId) }
+  });
 
-    prisma.divisional_chart_data.findMany({
-      where: { user_id: kundliId },
-    }),
+  if (!user) throw new Error("User not found");
 
-    prisma.navatara_data.findFirst({
-      where: { user_id: kundliId },
-    }),
-  ]);
-
-  return { birthChart, dasha, divisional, navatara };
+  return {
+    name: user.name,
+    birth_date: extractDate(user.birth_date),
+    birth_time: extractTime(user.birth_time),
+    birth_place: user.birth_place,
+    latitude: Number(user.latitude),
+    longitude: Number(user.longitude),
+    tz_offset: Number(user.tz_num),
+  };
 }
 
-/* ============================================
-   Controller: CREATE SESSION
-============================================ */
+
+/* ================================================================
+   MAIN CONTROLLER EXPORT
+================================================================ */
 module.exports = {
+
+  /* ---------------------------------------------------------
+      CREATE SESSION
+  ---------------------------------------------------------- */
   async createSession(req, res, next) {
     try {
-      const { userId, kundliId, title } = req.body;
+      const { userId, category, title } = req.body;
 
-      if (!userId || !kundliId) {
-        return res.status(400).json({ error: "userId and kundliId required" });
+      if (!userId || !category) {
+        return res.status(400).json({ error: "userId and category required" });
       }
 
-      /* ----------------------------
-         1. Try Redis Cache First
-      ----------------------------- */
-      let snapshot = await getCachedSnapshotByKundliId(kundliId);
+      /* STEP 1 — Fetch Birth Details from SQL */
+      const userBirthData = await getUserBirthDetails(userId);
 
-      if (snapshot) {
+      /* STEP 2 — Required chart types */
+      const requiredCharts = chartsForCategory(category);
+
+      /* STEP 3 — Try Redis cache */
+      let charts = await getCachedCharts(userId, category);
+
+      if (!charts) {
         await OperationLog.create({
-          sessionId: null,
           level: "info",
-          event: "snapshot_cache_hit",
-          message: `Snapshot cache hit for kundliId ${kundliId}`,
-          meta: { kundliId },
+          event: "cache_miss",
+          message: `Cache miss for ${userId}-${category}`,
+          meta: { userId, category }
+        });
+
+        /* STEP 4 — Fetch from PyJhora */
+        const apiResult = await fetchChartsFromPyJhora(userBirthData, category);
+
+        charts = {};
+        for (let key of requiredCharts) {
+          if (apiResult[key]) charts[key] = apiResult[key];
+        }
+
+        await setCachedCharts(userId, category, charts);
+
+        await OperationLog.create({
+          level: "info",
+          event: "cache_set",
+          message: `PyHora data cached for ${userId}-${category}`,
+          meta: { userId, category }
         });
       } else {
-        /* -------------------------------------------
-           2. Fetch Snapshot Pieces from MySQL (Prisma)
-        -------------------------------------------- */
-        const kundliData = await fetchKundaliSnapshotFromDB(kundliId);
-
         await OperationLog.create({
-          sessionId: null,
           level: "info",
-          event: "fetch_kundli",
-          message: `Fetched kundli snapshot from DB for ${kundliId}`,
-          meta: { kundliId, userId },
-        });
-
-        /* -------------------------------------------
-           3. Convert Into English Snapshot
-        -------------------------------------------- */
-        snapshot = buildPlainEnglishSnapshotFromKundli(kundliData);
-
-        /* -------------------------------------------
-           4. Store to Redis Cache
-        -------------------------------------------- */
-        await setCachedSnapshotByKundliId(kundliId, snapshot);
-
-        await OperationLog.create({
-          sessionId: null,
-          level: "info",
-          event: "snapshot_cache_set",
-          message: `Snapshot cached for ${kundliId}`,
+          event: "cache_hit",
+          message: `Cache hit for ${userId}-${category}`,
+          meta: { userId, category }
         });
       }
 
-      /* -------------------------------------------
-         5. Create MongoDB Chat Session
-      -------------------------------------------- */
+      /* STEP 5 — Build Snapshot */
+      const snapshot = buildSnapshot(charts);
+
+      /* STEP 6 — Create Mongo Session */
       const session = await ChatSession.create({
-        userId,
-        kundliId,
-        title: title || `Kundli Chat - ${userId}`,
-
-        kundliSnapshot: {
-          summary: snapshot.short,
-          essentials: snapshot.essentials,
-          generatedAt: new Date(),
-        },
-
+        userId: String(userId),   // IMPORTANT FIX
+        category,
+        title: title || `${category} session`,
+        kundliSnapshot: snapshot,
+        charts,
         modelConfig: {
           modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
           temperature: 0.2,
-          maxTokens: 800,
-        },
+          maxTokens: 800
+        }
       });
 
       await OperationLog.create({
         sessionId: session._id,
         level: "info",
         event: "create_session",
-        message: `Created session ${session._id}`,
-        meta: { sessionId: session._id },
+        message: `Session created for user ${userId}`,
       });
 
       return res.json({
+        success: true,
         sessionId: session._id,
-        kundliSnapshot: session.kundliSnapshot,
-        modelConfig: session.modelConfig,
+        snapshot,
+        charts
       });
 
     } catch (err) {
@@ -164,16 +209,36 @@ module.exports = {
     }
   },
 
-  /* ============================================
-     Controller: DELETE SESSION (Archive)
-  ============================================ */
+
+  /* ---------------------------------------------------------
+      LIST SESSIONS
+  ---------------------------------------------------------- */
+  async listSessions(req, res, next) {
+    try {
+      const { userId } = req.params;
+
+      if (!userId) return res.status(400).json({ error: "userId required" });
+
+      const sessions = await ChatSession.find({
+        userId: String(userId)   // IMPORTANT FIX
+      }).sort({ updatedAt: -1 });
+
+      return res.json({ success: true, sessions });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+
+  /* ---------------------------------------------------------
+      DELETE (ARCHIVE) SESSION
+  ---------------------------------------------------------- */
   async deleteSession(req, res, next) {
     try {
       const { sessionId } = req.params;
 
-      if (!sessionId) {
+      if (!sessionId)
         return res.status(400).json({ error: "sessionId required" });
-      }
 
       const session = await ChatSession.findByIdAndUpdate(
         sessionId,
@@ -184,7 +249,7 @@ module.exports = {
       await OperationLog.create({
         sessionId,
         level: "info",
-        event: "delete_session",
+        event: "archive_session",
         message: `Archived session ${sessionId}`,
       });
 
@@ -193,33 +258,5 @@ module.exports = {
     } catch (err) {
       next(err);
     }
-  },
-
-  /* ============================================
-     Controller: LIST SESSIONS FOR A USER
-  ============================================ */
-  async listSessions(req, res, next) {
-    try {
-      const { userId } = req.params;
-
-      if (!userId) {
-        return res.status(400).json({ error: "userId required" });
-      }
-
-      const sessions = await ChatSession.find({ userId }).sort({ updatedAt: -1 });
-
-      await OperationLog.create({
-        sessionId: null,
-        level: "info",
-        event: "list_sessions",
-        message: `Listed ${sessions.length} sessions for user ${userId}`,
-        meta: { userId, count: sessions.length },
-      });
-
-      return res.json({ sessions });
-
-    } catch (err) {
-      next(err);
-    }
-  },
+  }
 };

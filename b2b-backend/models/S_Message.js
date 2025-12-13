@@ -1,14 +1,35 @@
-// models/Message.js
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 
-const MessageSchema = new Schema({
-  sessionId: { type: Schema.Types.ObjectId, ref: "ChatSession", required: true, index: true },
-  role: { type: String, enum: ["user", "assistant", "system", "tool"], required: true },
-  content: { type: String, required: true },
-  metadata: Schema.Types.Mixed,
-  tokens: { type: Number, default: 0 },
-  visible: { type: Boolean, default: true },
-}, { timestamps: { createdAt: true, updatedAt: false } });
+const MessageSchema = new Schema(
+  {
+    sessionId: {
+      type: Schema.Types.ObjectId,
+      ref: "ChatSession",
+      required: true,
+      index: true
+    },
 
-module.exports = mongoose.models.Message || mongoose.model("Message", MessageSchema);
+    // "user" or "assistant"
+    sender: {
+      type: String,
+      enum: ["user", "assistant"],
+      required: true
+    },
+
+    // actual message text
+    message: {
+      type: String,
+      required: true
+    },
+
+    // optional raw LLM metadata
+    meta: {
+      type: Object,
+      default: {}
+    }
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model("Message", MessageSchema);

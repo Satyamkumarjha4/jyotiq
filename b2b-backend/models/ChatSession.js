@@ -298,4 +298,4 @@ ChatSessionSchema.virtual('summary').get(function () {
 ChatSessionSchema.set('toJSON', { virtuals: true });
 ChatSessionSchema.set('toObject', { virtuals: true });
 
-module.exports = mongoose.model('ChatSession', ChatSessionSchema);
+// module.exports = mongoose.model('ChatSession', ChatSessionSchema);
