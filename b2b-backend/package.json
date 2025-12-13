@@ -9,6 +9,7 @@
     "test:middleware": "node test/middlewareTest.js",
     "test:token": "node test/generateTestToken.js",
     "test:user": "node test/checkUser.js",
+    "install:redis": "./scripts/install-redis.sh",
     "start": "node server.js",
     "dev": "nodemon server.js",
     "extract": "node processPptxFolder.js",
