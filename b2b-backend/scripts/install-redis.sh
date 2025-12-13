@@ -1,7 +1,8 @@
-#!/bin/bash
+#!/bin/sh
 
 # Redis Installation Script for macOS
 # This script installs Redis using Homebrew
+# Works with bash, zsh, or sh
 
 set -e
 

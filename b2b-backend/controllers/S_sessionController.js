@@ -1,231 +1,143 @@
 // src/controllers/S_sessionController.js
 
-const prisma = require("../config/prismaClient"); // only used to get user birth details
 const ChatSession = require("../models/S_ChatSession");
 const OperationLog = require("../models/S_OperationLog");
+const prisma = require("../config/prismaClient");
+const { getRedisClient } = require("../config/redis");
+const { fetchChartsFromPyHora, chartsForCategory } = require("../services/S_pyjhora");
+const { buildSnapshot } = require("../services/S_snapshotBuilder");
 const { logOperation } = require("../utils/operationLog"); // Non-blocking log helper
 
-const { getRedisClient } = require("../config/redis");
-
-// services
-const { fetchChartsFromPyJhora } = require("../services/S_pyjhora");
-const { chartsForCategory } = require("../services/S_categorySelector");
-const { buildSnapshot } = require("../services/S_snapshotBuilder");
-
 const redis = getRedisClient();
-const REDIS_TTL = 60 * 60 * 24; // 24 hours
 
-
-/* ---------------------------------------------------------
-   DATE / TIME EXTRACTORS (SAFE)
----------------------------------------------------------- */
-function extractDate(input) {
-  if (!input) return null;
-
-  // Date object
-  if (input instanceof Date) {
-    return input.toISOString().split("T")[0];
-  }
-
-  const str = String(input).trim();
-
-  if (str.includes(" ")) {
-    return str.split(" ")[0];
-  }
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
-    return str;
-  }
-
-  if (str.includes("T")) {
-    return str.split("T")[0];
-  }
-
-  return null;
-}
-
-function extractTime(input) {
-  if (!input) return null;
-
-  if (input instanceof Date) {
-    return input.toTimeString().split(" ")[0];
-  }
-
-  const str = String(input).trim();
-
-  if (str.includes(" ")) {
-    return str.split(" ")[1];
-  }
-
-  if (/^\d{2}:\d{2}(:\d{2})?$/.test(str)) {
-    return str;
-  }
-
-  if (str.includes("T")) {
-    return str.split("T")[1].split(".")[0];
-  }
-
-  return null;
-}
-
-
-/* ---------------------------------------------------------
+/* --------------------------------------------------
    Redis Helpers
----------------------------------------------------------- */
-async function getCachedCharts(userId, category) {
+-------------------------------------------------- */
+async function getCachedSnapshot(userId, category) {
   if (!redis) return null;
 
-  const key = `pyjhora:${userId}:${category}`;
+  const key = `snapshot:user:${userId}:cat:${category}`;
   const raw = await redis.get(key);
-  if (!raw) return null;
-
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  return raw ? JSON.parse(raw) : null;
 }
 
-async function setCachedCharts(userId, category, charts) {
+async function cacheSnapshot(userId, category, snapshot) {
   if (!redis) return;
 
-  const key = `pyjhora:${userId}:${category}`;
-  await redis.set(key, JSON.stringify(charts), "EX", REDIS_TTL);
+  const key = `snapshot:user:${userId}:cat:${category}`;
+  await redis.set(key, JSON.stringify(snapshot), "EX", 3600); // 1 hour TTL
 }
 
-
-/* ---------------------------------------------------------
-   Fetch Birth Details From SQL
----------------------------------------------------------- */
+/* --------------------------------------------------
+   Fetch User Birth Details from sso_login table
+-------------------------------------------------- */
 async function getUserBirthDetails(userId) {
   const user = await prisma.sso_login.findUnique({
-    where: { id: Number(userId) }
+    where: { id: Number(userId) },
+    select: {
+      parentAccountId: true,
+      name: true,
+      birth_date: true,
+      birth_time: true,
+      birth_place: true,
+      latitude: true,
+      longitude: true,
+      tz_num: true
+    }
   });
 
-  if (!user) throw new Error("User not found");
+  if (!user) {
+    throw new Error(`Birth details not found for userId ${userId}`);
+  }
 
   return {
     name: user.name,
-    birth_date: extractDate(user.birth_date),
-    birth_time: extractTime(user.birth_time),
+    birth_date: user.birth_date,
+    birth_time: user.birth_time,
     birth_place: user.birth_place,
     latitude: Number(user.latitude),
     longitude: Number(user.longitude),
-    tz_offset: Number(user.tz_num),
+    tz_offset: Number(user.tz_num)
   };
 }
 
-
-/* ================================================================
-   MAIN CONTROLLER EXPORT
-================================================================ */
+/* --------------------------------------------------
+   Controller: Create New Session
+-------------------------------------------------- */
 module.exports = {
-
-  /* ---------------------------------------------------------
-      CREATE SESSION
-  ---------------------------------------------------------- */
   async createSession(req, res, next) {
     try {
       // Get userId from body, params, or authenticated user
-      const userId = req.body?.userId || req.params?.userId || req.user?.id || req.user?._id?.toString();
-      const { category, title } = req.body;
+      const userId = req.body?.userId || req.params?.userId || req.user?.id || req.user?._id?.toString() || req.userId;
+      const { title, category = "general" } = req.body;
 
-      // Validate inputs early (before any async operations)
       if (!userId) {
-        return res.status(400).json({ 
-          success: false,
-          error: "USER_ID_REQUIRED",
-          message: "userId is required in request body, params, or authentication"
-        });
+        return res.status(400).json({ error: "userId is required" });
       }
 
-      if (!category) {
-        return res.status(400).json({ 
-          success: false,
-          error: "CATEGORY_REQUIRED",
-          message: "category is required (e.g., 'marriage', 'career', 'health')"
-        });
-      }
-
-      // Validate category is one of the allowed values
-      const allowedCategories = ['marriage', 'career', 'health', 'love', 'travel', 'wealth', 'general'];
-      if (!allowedCategories.includes(category)) {
-        return res.status(400).json({
-          success: false,
-          error: "INVALID_CATEGORY",
-          message: `category must be one of: ${allowedCategories.join(', ')}`
-        });
-      }
-
-      /* STEP 1 — Fetch Birth Details from SQL */
-      let userBirthData;
+      // 1️⃣ Fetch birth details from SQL (sso_login)
+      let birthDetails;
       try {
-        userBirthData = await getUserBirthDetails(userId);
+        birthDetails = await getUserBirthDetails(userId);
       } catch (error) {
         console.error(`[SESSION] Failed to fetch birth details for user ${userId}:`, error);
-        return res.status(404).json({
-          success: false,
-          error: "USER_NOT_FOUND",
-          message: `User ${userId} not found in database. Please ensure user exists in Astroraag system.`
+        return res.status(404).json({ 
+          error: `Birth details not found for userId ${userId}` 
         });
       }
 
-      /* STEP 2 — Required chart types */
-      const requiredCharts = chartsForCategory(category);
-
-      /* STEP 3 — Try Redis cache */
-      let charts = await getCachedCharts(userId, category);
-
-      if (!charts) {
+      // 2️⃣ Check Redis for cached snapshot
+      let snapshot = await getCachedSnapshot(userId, category);
+      if (snapshot) {
         logOperation({
+          sessionId: null,
+          userId: String(userId),
           level: "info",
-          event: "cache_miss",
-          message: `Cache miss for ${userId}-${category}`,
-          meta: { userId, category }
+          event: "snapshot_cache_hit",
+          message: `Using cached snapshot for ${userId} (${category})`
+        });
+      } else {
+        // 3️⃣ No cache → Fetch charts from PyHora
+        logOperation({
+          sessionId: null,
+          userId: String(userId),
+          level: "info",
+          event: "pyhora_fetch_start",
+          message: "Calling PyHora for charts..."
         });
 
-        /* STEP 4 — Fetch from PyJhora */
-        let apiResult;
+        let charts;
         try {
-          apiResult = await fetchChartsFromPyJhora(userBirthData, category);
+          charts = await fetchChartsFromPyHora(birthDetails, category);
         } catch (error) {
-          console.error(`[SESSION] PyJhora API error for user ${userId}:`, error);
+          console.error(`[SESSION] PyHora API error for user ${userId}:`, error);
           return res.status(500).json({
-            success: false,
             error: "CHART_FETCH_FAILED",
             message: "Failed to fetch astrological charts. Please try again later."
           });
         }
 
-        charts = {};
-        for (let key of requiredCharts) {
-          if (apiResult && apiResult[key]) charts[key] = apiResult[key];
-        }
+        // 4️⃣ Build snapshot (full charts + summary)
+        snapshot = buildSnapshot(charts);
 
-        // Only cache if we got valid charts
-        if (Object.keys(charts).length > 0) {
-          await setCachedCharts(userId, category, charts);
-        }
+        // 5️⃣ Store in Redis
+        await cacheSnapshot(userId, category, snapshot);
 
         logOperation({
+          sessionId: null,
+          userId: String(userId),
           level: "info",
-          event: "cache_set",
-          message: `PyHora data cached for ${userId}-${category}`,
-          meta: { userId, category }
-        });
-      } else {
-        logOperation({
-          level: "info",
-          event: "cache_hit",
-          message: `Cache hit for ${userId}-${category}`,
-          meta: { userId, category }
+          event: "snapshot_cached",
+          message: `Snapshot created & cached for ${userId}`
         });
       }
 
-      /* STEP 5 — Build Snapshot */
-      const snapshot = buildSnapshot(charts);
+      // Ensure snapshot has fullCharts structure
+      if (!snapshot.fullCharts && charts) {
+        snapshot.fullCharts = buildSnapshot(charts).fullCharts;
+      }
 
-      /* STEP 6 — Create Mongo Session */
+      // 6️⃣ Create Mongo Session (with timeout handling)
       let session;
       let sessionId;
       
@@ -234,13 +146,17 @@ module.exports = {
         const createPromise = ChatSession.create({
           userId: String(userId),
           category,
-          title: title || `${category} session`,
-          kundliSnapshot: snapshot,
-          charts,
+          title: title || `Astrology Session - ${category}`,
+          kundliSnapshot: {
+            short: snapshot.short,
+            essentials: snapshot.essentials,
+            fullCharts: snapshot.fullCharts,
+            generatedAt: new Date()
+          },
           modelConfig: {
             modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
-            temperature: 0.2,
-            maxTokens: 800
+            temperature: 0.25,
+            maxTokens: 900
           }
         });
 
@@ -271,13 +187,17 @@ module.exports = {
             _id: sessionId,
             userId: String(userId),
             category,
-            title: title || `${category} session`,
-            kundliSnapshot: snapshot,
-            charts,
+            title: title || `Astrology Session - ${category}`,
+            kundliSnapshot: {
+              short: snapshot.short,
+              essentials: snapshot.essentials,
+              fullCharts: snapshot.fullCharts,
+              generatedAt: new Date()
+            },
             modelConfig: {
               modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
-              temperature: 0.2,
-              maxTokens: 800
+              temperature: 0.25,
+              maxTokens: 900
             },
             isTemporary: true // Flag to indicate this is not persisted
           };
@@ -287,77 +207,89 @@ module.exports = {
         }
       }
 
+      // 7️⃣ Log creation
       logOperation({
         sessionId: sessionId,
         userId: String(userId),
         level: "info",
-        event: "create_session",
-        message: `Session created for user ${userId}${session.isTemporary ? ' (temporary - MongoDB not available)' : ''}`,
+        event: "session_created",
+        message: `Session created successfully`
       });
 
       return res.json({
         success: true,
         sessionId: sessionId,
-        snapshot,
-        charts: charts || {},
-        message: session.isTemporary 
-          ? "Session created successfully (temporary - MongoDB not available)" 
-          : "Session created successfully",
+        snapshot: session.kundliSnapshot,
+        modelConfig: session.modelConfig,
         isTemporary: session.isTemporary || false
       });
 
     } catch (err) {
-      console.error("[SESSION] Create session error:", err);
       next(err);
     }
   },
 
-
-  /* ---------------------------------------------------------
-      LIST SESSIONS
-  ---------------------------------------------------------- */
-  async listSessions(req, res, next) {
+  /* --------------------------------------------------
+     Controller: Delete Session (Soft Archive)
+  -------------------------------------------------- */
+  async deleteSession(req, res, next) {
     try {
-      const { userId } = req.params;
+      const { sessionId } = req.params;
+      const userId = req.userId; // Get from authenticated user
 
-      if (!userId) return res.status(400).json({ error: "userId required" });
+      if (!sessionId) {
+        return res.status(400).json({ error: "sessionId required" });
+      }
 
-      const sessions = await ChatSession.find({
-        userId: String(userId)   // IMPORTANT FIX
-      }).sort({ updatedAt: -1 });
+      // Ensure user owns the session before archiving
+      const session = await ChatSession.findOneAndUpdate(
+        { _id: sessionId, userId: String(userId) },
+        { status: "archived" },
+        { new: true }
+      );
 
-      return res.json({ success: true, sessions });
+      if (!session) {
+        return res.status(404).json({ error: "Session not found or unauthorized" });
+      }
+
+      logOperation({
+        sessionId,
+        userId: String(userId),
+        level: "info",
+        event: "session_archived",
+        message: `Session ${sessionId} archived`
+      });
+
+      return res.json({ success: true, session });
     } catch (err) {
       next(err);
     }
   },
 
-
-  /* ---------------------------------------------------------
-      DELETE (ARCHIVE) SESSION
-  ---------------------------------------------------------- */
-  async deleteSession(req, res, next) {
+  /* --------------------------------------------------
+     Controller: List Sessions for User
+  -------------------------------------------------- */
+  async listSessions(req, res, next) {
     try {
-      const { sessionId } = req.params;
+      const userId = req.params?.userId || req.userId; // Support both param and authenticated user
 
-      if (!sessionId)
-        return res.status(400).json({ error: "sessionId required" });
+      if (!userId) {
+        return res.status(400).json({ error: "userId required" });
+      }
 
-      const session = await ChatSession.findByIdAndUpdate(
-        sessionId,
-        { status: "archived" },
-        { new: true }
-      );
-
-      logOperation({
-        sessionId,
-        level: "info",
-        event: "archive_session",
-        message: `Archived session ${sessionId}`,
+      const sessions = await ChatSession.find({ userId: String(userId) }).sort({
+        updatedAt: -1
       });
 
-      return res.json({ success: true, session });
+      logOperation({
+        sessionId: null,
+        userId: String(userId),
+        level: "info",
+        event: "list_sessions",
+        message: `Fetched ${sessions.length} sessions for user ${userId}`
+      });
 
+      return res.json({ success: true, sessions });
     } catch (err) {
       next(err);
     }

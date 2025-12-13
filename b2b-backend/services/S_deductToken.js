@@ -19,9 +19,12 @@ const mongoose = require("mongoose");
  */
 async function deductOneToken(userId, sessionId, options = {}) {
   const session = await mongoose.startSession();
-  session.startTransaction();
+  let transactionStarted = false;
+  let transactionAborted = false;
 
   try {
+    session.startTransaction();
+    transactionStarted = true;
     const { 
       reason = "message_usage", 
       messageId = null,
@@ -45,31 +48,36 @@ async function deductOneToken(userId, sessionId, options = {}) {
       : `session_${sessionId}_${Date.now()}`;
 
     // Check for duplicate deduction (idempotency protection)
-    // Look for recent audit log with same sessionId and reason within last 5 seconds
-    const recentDeduction = await TokenAudit.findOne({
-      userId: userId.toString(),
-      referenceId: sessionId.toString(),
-      reason: reason,
-      delta: -1,
-      createdAt: { $gte: new Date(Date.now() - 5000) } // Within last 5 seconds
-    })
-    .sort({ createdAt: -1 })
-    .session(session);
-
-    // If we have messageId or messageHash, check for exact duplicate
-    if (messageId || messageHash) {
-      const exactDuplicate = await TokenAudit.findOne({
+    // Only check for exact duplicates by messageHash or messageId
+    // This prevents the same message from being processed twice (e.g., retry requests)
+    if (messageHash || messageId) {
+      const duplicateQuery = {
         userId: userId.toString(),
-        $or: [
-          { 'metadata.messageId': messageId },
-          { 'metadata.messageHash': messageHash }
-        ],
         delta: -1,
         reason: reason
-      }).session(session);
+      };
+
+      // Add messageHash or messageId to query if provided
+      if (messageHash && messageId) {
+        duplicateQuery.$or = [
+          { 'metadata.messageHash': messageHash },
+          { 'metadata.messageId': messageId }
+        ];
+      } else if (messageHash) {
+        duplicateQuery['metadata.messageHash'] = messageHash;
+      } else if (messageId) {
+        duplicateQuery['metadata.messageId'] = messageId;
+      }
+
+      const exactDuplicate = await TokenAudit.findOne(duplicateQuery)
+        .sort({ createdAt: -1 })
+        .session(session);
 
       if (exactDuplicate) {
-        await session.abortTransaction();
+        if (transactionStarted && !transactionAborted) {
+          await session.abortTransaction();
+          transactionAborted = true;
+        }
         const error = new Error("DUPLICATE_DEDUCTION");
         error.code = "DUPLICATE_DEDUCTION";
         error.message = "Token already deducted for this message";
@@ -80,7 +88,7 @@ async function deductOneToken(userId, sessionId, options = {}) {
     // Find or create wallet with write concern to prevent race conditions
     let wallet = await TokenWallet.findOne({ userId }).session(session);
 
-    if (!wallet) {
+  if (!wallet) {
       // Create wallet with 0 balance if it doesn't exist
       wallet = await TokenWallet.create(
         [{ userId, balance: 0, currency: "tokens" }],
@@ -107,13 +115,16 @@ async function deductOneToken(userId, sessionId, options = {}) {
     );
 
     // If updateResult is null, it means balance was less than 1
-    if (!updateResult) {
-      await session.abortTransaction();
-      const error = new Error("INSUFFICIENT_TOKENS");
-      error.code = "INSUFFICIENT_TOKENS";
-      error.balance = wallet.balance;
-      throw error;
-    }
+        if (!updateResult) {
+          if (transactionStarted && !transactionAborted) {
+            await session.abortTransaction();
+            transactionAborted = true;
+          }
+          const error = new Error("INSUFFICIENT_TOKENS");
+          error.code = "INSUFFICIENT_TOKENS";
+          error.balance = wallet.balance;
+          throw error;
+        }
 
     wallet = updateResult;
     const balanceBefore = wallet.balance + 1; // Add back the deducted token to get before balance
@@ -123,10 +134,10 @@ async function deductOneToken(userId, sessionId, options = {}) {
     await TokenAudit.create(
       [
         {
-          userId,
-          delta: -1,
+    userId,
+    delta: -1,
           reason,
-          referenceId: sessionId,
+    referenceId: sessionId,
           balanceBefore,
           balanceAfter,
           metadata: {
@@ -145,10 +156,10 @@ async function deductOneToken(userId, sessionId, options = {}) {
     await OperationLog.create(
       [
         {
-          sessionId,
-          userId,
-          level: "info",
-          event: "token_deduct",
+    sessionId,
+    userId,
+    level: "info",
+    event: "token_deduct",
           message: `Deducted 1 token from ${userId}. Balance: ${balanceBefore} → ${balanceAfter}`,
           metadata: {
             balanceBefore,
@@ -162,8 +173,10 @@ async function deductOneToken(userId, sessionId, options = {}) {
       { session }
     );
 
-    // Commit transaction
-    await session.commitTransaction();
+    // Commit transaction (only if not already aborted)
+    if (transactionStarted && !transactionAborted) {
+      await session.commitTransaction();
+    }
 
     console.log(`[TOKEN_DEDUCT] User ${userId} - Deducted 1 token. Balance: ${balanceBefore} → ${balanceAfter} | Session: ${sessionId}`);
 
@@ -177,8 +190,20 @@ async function deductOneToken(userId, sessionId, options = {}) {
       idempotencyKey,
     };
   } catch (error) {
-    // Abort transaction on error
-    await session.abortTransaction();
+    // Abort transaction on error (only if not already aborted)
+    if (transactionStarted && !transactionAborted) {
+      try {
+        await session.abortTransaction();
+        transactionAborted = true;
+      } catch (abortError) {
+        // Ignore errors if transaction was already aborted or committed
+        if (!abortError.message.includes("Cannot call abortTransaction") && 
+            !abortError.message.includes("Transaction not in progress") &&
+            !abortError.message.includes("has been aborted")) {
+          console.warn("[TOKEN_DEDUCT] Error aborting transaction:", abortError.message);
+        }
+      }
+    }
 
     // Log error
     console.error("[TOKEN_DEDUCT] Error:", {
@@ -192,8 +217,15 @@ async function deductOneToken(userId, sessionId, options = {}) {
     // Re-throw error
     throw error;
   } finally {
-    // End session
-    await session.endSession();
+    // End session (always, even if transaction failed)
+    try {
+      await session.endSession();
+    } catch (endError) {
+      // Ignore errors when ending session
+      if (!endError.message.includes("has ended")) {
+        console.warn("[TOKEN_DEDUCT] Error ending session:", endError.message);
+      }
+    }
   }
 }
 
@@ -272,9 +304,12 @@ async function getTokenBalance(userId) {
  */
 async function addTokens(userId, amount, options = {}) {
   const session = await mongoose.startSession();
-  session.startTransaction();
+  let transactionStarted = false;
+  let transactionAborted = false;
 
   try {
+    session.startTransaction();
+    transactionStarted = true;
     const { reason = "token_purchase", referenceId = null, metadata = {} } = options;
 
     if (!userId) {
@@ -321,8 +356,10 @@ async function addTokens(userId, amount, options = {}) {
       { session }
     );
 
-    // Commit transaction
-    await session.commitTransaction();
+    // Commit transaction (only if not already aborted)
+    if (transactionStarted && !transactionAborted) {
+      await session.commitTransaction();
+    }
 
     console.log(`[TOKEN_ADD] User ${userId} - Added ${amount} tokens. Balance: ${balanceBefore} → ${balanceAfter}`);
 
@@ -334,11 +371,31 @@ async function addTokens(userId, amount, options = {}) {
       remainingBalance: balanceAfter,
     };
   } catch (error) {
-    await session.abortTransaction();
+    // Abort transaction on error (only if not already aborted)
+    if (transactionStarted && !transactionAborted) {
+      try {
+        await session.abortTransaction();
+        transactionAborted = true;
+      } catch (abortError) {
+        // Ignore errors if transaction was already aborted
+        if (!abortError.message.includes("Cannot call abortTransaction") && 
+            !abortError.message.includes("Transaction not in progress") &&
+            !abortError.message.includes("has been aborted")) {
+          console.warn("[TOKEN_ADD] Error aborting transaction:", abortError.message);
+        }
+      }
+    }
     console.error("[TOKEN_ADD] Error:", error);
     throw error;
   } finally {
-    await session.endSession();
+    // End session (always)
+    try {
+      await session.endSession();
+    } catch (endError) {
+      if (!endError.message.includes("has ended")) {
+        console.warn("[TOKEN_ADD] Error ending session:", endError.message);
+      }
+    }
   }
 }
 
