@@ -43,12 +43,19 @@ async function attachMongoTokenBalances(ssoUsers) {
     }
     return (ssoUsers || []).map(u => ({ ...u, availableTokens: 0 }));
   }
-  // Wallets may be keyed by either sso_login.id (numeric string) OR parentAccountId
+  // Wallets may be keyed by:
+  // - sso_login.id (numeric string) OR
+  // - parentAccountId OR
+  // - email OR
+  // - mobile
   const idKeys = (ssoUsers || []).map(u => u.id.toString());
   const parentKeys = (ssoUsers || [])
     .map(u => (u.parentAccountId ? u.parentAccountId.toString() : null))
     .filter(Boolean);
-  const lookupKeys = Array.from(new Set([...idKeys, ...parentKeys]));
+  const emailKeys = (ssoUsers || []).map(u => (u.email ? u.email.toString() : null)).filter(Boolean);
+  const mobileKeys = (ssoUsers || []).map(u => (u.mobile_no ? u.mobile_no.toString() : null)).filter(Boolean);
+
+  const lookupKeys = Array.from(new Set([...idKeys, ...parentKeys, ...emailKeys, ...mobileKeys]));
 
   const wallets = await TokenWallet.find({ userId: { $in: lookupKeys } })
     .select({ userId: 1, balance: 1 })
@@ -59,6 +66,8 @@ async function attachMongoTokenBalances(ssoUsers) {
     availableTokens:
       byUserId.get(u.id.toString()) ??
       (u.parentAccountId ? byUserId.get(u.parentAccountId.toString()) : undefined) ??
+      (u.email ? byUserId.get(u.email.toString()) : undefined) ??
+      (u.mobile_no ? byUserId.get(u.mobile_no.toString()) : undefined) ??
       0
   }));
 }
@@ -225,6 +234,7 @@ router.get('/users', async (req, res) => {
       status: u.account_status,
       // token fields (NoSQL)
       availableTokens: u.availableTokens,
+      tokenBalance: u.availableTokens, // alias for UI compatibility
       usedTokens: 0,
       freeTokensUsed: 0,
       apiKeyCount: 0,
@@ -278,10 +288,11 @@ router.get('/users/:userId', async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const wallet = await TokenWallet.findOne({ userId: user.id.toString() }).lean();
-    const walletByParent = (!wallet && user.parentAccountId)
-      ? await TokenWallet.findOne({ userId: user.parentAccountId.toString() }).lean()
-      : null;
+    const wallet =
+      await TokenWallet.findOne({ userId: user.id.toString() }).lean() ||
+      (user.parentAccountId ? await TokenWallet.findOne({ userId: user.parentAccountId.toString() }).lean() : null) ||
+      (user.email ? await TokenWallet.findOne({ userId: user.email.toString() }).lean() : null) ||
+      (user.mobile_no ? await TokenWallet.findOne({ userId: user.mobile_no.toString() }).lean() : null);
 
     res.json({
       success: true,
@@ -300,7 +311,8 @@ router.get('/users/:userId', async (req, res) => {
           birth_place: user.birth_place
         },
         // token (NoSQL)
-        availableTokens: (wallet?.balance ?? walletByParent?.balance ?? 0)
+        availableTokens: (wallet?.balance ?? 0),
+        tokenBalance: (wallet?.balance ?? 0)
       }
     });
   } catch (error) {

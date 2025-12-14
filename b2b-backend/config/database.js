@@ -13,8 +13,14 @@ const connectDB = async () => {
       return;
     }
 
-    await mongoose.connect(process.env.MONGODB_URI);
-    console.log('✅ MongoDB connected');
+    const mongoOptions = {};
+    if (process.env.MONGODB_DB_NAME) {
+      mongoOptions.dbName = process.env.MONGODB_DB_NAME;
+    }
+
+    await mongoose.connect(process.env.MONGODB_URI, mongoOptions);
+    const dbName = mongoose.connection?.name;
+    console.log(`✅ MongoDB connected${dbName ? ` (db: ${dbName})` : ''}`);
 
     // Ensure critical collections + indexes exist (production-safe; autoIndex may be off)
     try {
