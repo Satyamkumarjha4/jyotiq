@@ -1,4 +1,6 @@
 // Enhanced AdminAuthService for AstroRaag API integration
+import { API_BASE_URL } from '../config';
+
 class AdminAuthService {
   constructor() {
     this.baseURL = 'https://app.astroraag.com/api/';
@@ -101,7 +103,7 @@ class AdminAuthService {
       let localUser = null;
       let localToken = null;
       try {
-        const localLoginResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/login`, {
+        const localLoginResponse = await fetch(`${API_BASE_URL}/api/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -124,7 +126,7 @@ class AdminAuthService {
       // If local login fails, register user
       if (!localLoginSuccess) {
         try {
-          const registerResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/register`, {
+          const registerResponse = await fetch(`${API_BASE_URL}/api/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
