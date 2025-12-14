@@ -1,90 +1,54 @@
-// src/utils/S_snapshotBuilder.js
+// utils/S_snapshotBuilder.js
 
-function cleanPlanets(planets = []) {
-  return planets.map(p => ({
+function cleanPlanet(p) {
+  return {
     name: p.name,
     sign: p.sign,
     house: p.house,
     position: p.position,
-    nakshatra: p.nakshatra
-  }));
+    nakshatra: p.nakshatra,
+  };
 }
 
-function cleanDivisionalChart(chart = {}) {
+function detectAscendant(py) {
+  if (!py?.data?.birth_chart?.ascendant) return "Unknown";
+
+  const raw = py.data.birth_chart.ascendant;
+
+  if (typeof raw === "string") return raw;
+
+  if (typeof raw.sign === "string") return raw.sign;
+
+  return "Unknown";
+}
+
+function detectSun(py) {
+  const planets = py?.data?.birth_chart?.planets || [];
+  const sun = planets.find((p) => p.name === "Sun");
+  return sun?.sign || "Unknown";
+}
+
+function detectMoon(py) {
+  const planets = py?.data?.birth_chart?.planets || [];
+  const moon = planets.find((p) => p.name === "Moon");
+  return moon?.sign || "Unknown";
+}
+
+function buildSnapshot(pyhora) {
+  const asc = detectAscendant(pyhora);
+  const sun = detectSun(pyhora);
+  const moon = detectMoon(pyhora);
+
   return {
-    ascendant: chart.ascendant?.sign,
-    houses: chart.houses || {},
-    planets: cleanPlanets(chart.planets || [])
-  };
-}
+    short: `Ascendant ${asc}, Sun in ${sun}, Moon in ${moon}`,
 
-function buildSnapshot(charts) {
-  if (!charts) {
-    return {
-      short: "No chart data available.",
-      essentials: {},
-      fullCharts: {}
-    };
-  }
-
-  const birth = charts.birth_chart || {};
-  const dasha = charts.dasha || {};
-  const transit = charts.transit || {};
-  const divisional = charts.divisional_charts || {};
-
-  // ---------------------------
-  // SHORT SUMMARY (for LLM)
-  // ---------------------------
-  const asc = birth.ascendant?.sign;
-  const sun = birth.planets?.find(p => p.name === "Sun")?.sign;
-  const moon = birth.planets?.find(p => p.name === "Moon")?.sign;
-  const currentDasha = dasha?.dasha_list?.[0]?.maha_dasha_planet;
-
-  const short = `Ascendant ${asc}, Sun in ${sun}, Moon in ${moon}, Current Dasha: ${currentDasha}`;
-
-  // ---------------------------
-  // ESSENTIALS (for prompt)
-  // ---------------------------
-  const essentials = {
-    ascendant: asc,
-    sunSign: sun,
-    moonSign: moon,
-    currentDasha,
-    birthNakshatra: charts.birth_nakshatra_lord,
-    dominantPlanets: {
-      benefics: ["Jupiter", "Venus", "Mercury", "Moon"],
-      malefics: ["Saturn", "Mars", "Rahu", "Ketu"]
-    }
-  };
-
-  // ---------------------------
-  // FULL PROCESSED CHART DATA
-  // ---------------------------
-  const fullCharts = {
-    birth_chart: {
-      ascendant: birth.ascendant?.sign,
-      houses: birth.houses,
-      planets: cleanPlanets(birth.planets),
-      yogas: birth.yogas || {},
-      chara_karakas: birth.chara_karakas || {},
-      tithi_pravesh: birth.tithi_pravesh
+    essentials: {
+      ascendant: asc,
+      sunSign: sun,
+      moonSign: moon,
     },
-    dasha: dasha,
-    doshas: charts.doshas || {},
-    transit: transit,
-    special_lagnas: charts.special_lagnas || {},
-    divisional_charts: Object.fromEntries(
-      Object.entries(divisional).map(([key, value]) => [
-        key,
-        cleanDivisionalChart(value)
-      ])
-    )
-  };
 
-  return {
-    short,
-    essentials,
-    fullCharts
+    fullCharts: pyhora.data || {},
   };
 }
 

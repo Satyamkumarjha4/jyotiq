@@ -6,7 +6,7 @@ let prisma;
 
 try {
   // Try to use @prisma/client (standard installation)
-  const { PrismaClient } = require('@prisma/client');
+  const { PrismaClient } = require('../prisma/generator');
   prisma = new PrismaClient({
     log: process.env.NODE_ENV === 'development' 
       ? ['query', 'info', 'warn', 'error']
