@@ -5,14 +5,49 @@ const TokenService = require('../services/TokenService');
 const { authenticate } = require('../middleware/auth');
 const { adminAuth } = require('../middleware/tokenAuth');
 const { TokenBalance, TokenTransaction, ApiKey, ApiRequest, TokenPackage } = require('../models');
+const prisma = require('../config/prismaClient');
+const TokenWallet = require('../models/S_TokenWallet');
+const TokenAudit = require('../models/S_TokenAudit');
 
 // Apply authentication and admin check to all routes
 router.use(authenticate);
 router.use(adminAuth);
 
+function prismaReady() {
+  return prisma && typeof prisma.sso_login?.findMany === 'function';
+}
+
+function buildSsoUserSearchWhere(search) {
+  if (!search) return {};
+  return {
+    OR: [
+      { email: { contains: search } },
+      { name: { contains: search } },
+      { mobile_no: { contains: search } },
+      { parentAccountId: { contains: search } }
+    ]
+  };
+}
+
+async function attachMongoTokenBalances(ssoUsers) {
+  const userIds = (ssoUsers || []).map(u => u.id.toString());
+  const wallets = await TokenWallet.find({ userId: { $in: userIds } })
+    .select({ userId: 1, balance: 1 })
+    .lean();
+  const byUserId = new Map(wallets.map(w => [w.userId, w.balance || 0]));
+  return ssoUsers.map(u => ({
+    ...u,
+    availableTokens: byUserId.get(u.id.toString()) || 0
+  }));
+}
+
 // Dashboard statistics
 router.get('/dashboard', async (req, res) => {
   try {
+    if (!prismaReady()) {
+      return res.status(503).json({ error: 'Prisma not initialized', message: 'Astroraag DB connection not available (DATABASE_URL/prisma client).' });
+    }
+
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -26,8 +61,16 @@ router.get('/dashboard', async (req, res) => {
       monthStats,
       popularPackages
     ] = await Promise.all([
-      TokenBalance.countDocuments(),
-      TokenBalance.countDocuments({ availableTokens: { $gt: 0 } }),
+      prisma.sso_login.count(),
+      prisma.sso_login.count({
+        where: {
+          OR: [
+            { account_status: { equals: 'active' } },
+            { account_status: { equals: 'Active' } },
+            { account_status: { equals: 'A' } }
+          ]
+        }
+      }),
       TokenTransaction.aggregate([
         { $match: { type: 'purchase', status: 'completed' } },
         { $group: { _id: null, total: { $sum: { $abs: '$amount' } } } }
@@ -107,6 +150,12 @@ router.get('/dashboard', async (req, res) => {
 // Get all users with token info
 router.get('/users', async (req, res) => {
   try {
+    // IMPORTANT: User management must come from Astroraag main DB (Prisma)
+    // Token data is attached from Mongo (S_TokenWallet)
+    if (!prismaReady()) {
+      return res.status(503).json({ error: 'Prisma not initialized', message: 'Astroraag DB connection not available (DATABASE_URL/prisma client).' });
+    }
+
     const {
       page = 1,
       limit = 50,
@@ -115,17 +164,59 @@ router.get('/users', async (req, res) => {
       sortOrder = 'desc'
     } = req.query;
 
-    const users = await TokenService.adminGetAllUsers({
-      page: parseInt(page),
-      limit: parseInt(limit),
-      search,
-      sortBy,
-      sortOrder: sortOrder === 'desc' ? -1 : 1
-    });
+    const pageNum = parseInt(page);
+    const limitNum = parseInt(limit);
+    const skip = (pageNum - 1) * limitNum;
+
+    const where = buildSsoUserSearchWhere(search);
+
+    const [totalCount, ssoUsers] = await Promise.all([
+      prisma.sso_login.count({ where }),
+      prisma.sso_login.findMany({
+        where,
+        skip,
+        take: limitNum,
+        orderBy: { id: sortOrder === 'desc' ? 'desc' : 'asc' },
+        select: {
+          id: true,
+          parentAccountId: true,
+          name: true,
+          email: true,
+          mobile_no: true,
+          country_code: true,
+          account_status: true
+        }
+      })
+    ]);
+
+    const withTokens = await attachMongoTokenBalances(ssoUsers);
+
+    // Shape compatible with existing admin UI mapping
+    const users = withTokens.map(u => ({
+      _id: u.id.toString(),
+      userId: u.id.toString(),
+      parentAccountId: u.parentAccountId,
+      name: u.name,
+      email: u.email,
+      phone: u.mobile_no,
+      countryCode: u.country_code,
+      status: u.account_status,
+      // token fields (NoSQL)
+      availableTokens: u.availableTokens,
+      usedTokens: 0,
+      freeTokensUsed: 0,
+      apiKeyCount: 0,
+      createdAt: null
+    }));
 
     res.json({
       success: true,
-      ...users
+      users,
+      pagination: {
+        currentPage: pageNum,
+        totalPages: Math.ceil(totalCount / limitNum),
+        totalCount
+      }
     });
   } catch (error) {
     console.error('Error getting users:', error);
@@ -136,11 +227,56 @@ router.get('/users', async (req, res) => {
 // Get specific user details
 router.get('/users/:userId', async (req, res) => {
   try {
-    const userDetails = await TokenService.adminGetUserDetails(req.params.userId);
+    if (!prismaReady()) {
+      return res.status(503).json({ error: 'Prisma not initialized', message: 'Astroraag DB connection not available (DATABASE_URL/prisma client).' });
+    }
+
+    const ssoId = parseInt(req.params.userId, 10);
+    if (!Number.isFinite(ssoId)) {
+      return res.status(400).json({ error: 'Invalid userId' });
+    }
+
+    const user = await prisma.sso_login.findUnique({
+      where: { id: ssoId },
+      select: {
+        id: true,
+        parentAccountId: true,
+        name: true,
+        email: true,
+        mobile_no: true,
+        country_code: true,
+        account_status: true,
+        birth_date: true,
+        birth_time: true,
+        birth_place: true
+      }
+    });
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const wallet = await TokenWallet.findOne({ userId: user.id.toString() }).lean();
 
     res.json({
       success: true,
-      user: userDetails
+      user: {
+        _id: user.id.toString(),
+        userId: user.id.toString(),
+        parentAccountId: user.parentAccountId,
+        name: user.name,
+        email: user.email,
+        phone: user.mobile_no,
+        countryCode: user.country_code,
+        status: user.account_status,
+        birth: {
+          birth_date: user.birth_date,
+          birth_time: user.birth_time,
+          birth_place: user.birth_place
+        },
+        // token (NoSQL)
+        availableTokens: wallet?.balance || 0
+      }
     });
   } catch (error) {
     console.error('Error getting user details:', error);
@@ -389,24 +525,18 @@ router.get('/analytics/dashboard', adminAuth, async (req, res) => {
       totalTokenTransactions,
       totalApiRequests
     ] = await Promise.all([
-      TokenBalance.countDocuments(),
-      TokenBalance.aggregate([
-        {
-          $addFields: {
-            hasAvailableTokens: { $gt: ['$availableTokens', 0] },
-            hasFreeTokensLeft: { $lt: ['$freeTokensUsed', '$freeTokensLimit'] }
-          }
-        },
-        {
-          $match: {
-            $or: [
-              { hasAvailableTokens: true },
-              { hasFreeTokensLeft: true }
-            ]
-          }
-        },
-        { $count: 'activeUsers' }
-      ]).then(result => result[0]?.activeUsers || 0),
+      prismaReady() ? prisma.sso_login.count() : 0,
+      prismaReady()
+        ? prisma.sso_login.count({
+            where: {
+              OR: [
+                { account_status: { equals: 'active' } },
+                { account_status: { equals: 'Active' } },
+                { account_status: { equals: 'A' } }
+              ]
+            }
+          })
+        : 0,
       TokenTransaction.aggregate([
         { $match: { type: 'purchase', status: 'completed' } },
         { $lookup: { from: 'tokenpackages', localField: 'metadata.packageId', foreignField: '_id', as: 'package' } },
@@ -417,26 +547,17 @@ router.get('/analytics/dashboard', adminAuth, async (req, res) => {
       ApiRequest.countDocuments({ timestamp: { $gte: startDate } })
     ]);
 
-    // User Growth Data
-    const userGrowth = await TokenBalance.aggregate([
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          newUsers: { $sum: 1 },
-          totalUsers: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } },
-      { $limit: days }
-    ]);
+    // User Growth Data (Astroraag DB doesn't expose createdAt in sso_login schema)
+    // Keep empty to avoid misleading data.
+    const userGrowth = [];
 
-    // Token Usage Analytics
-    const tokenUsage = await TokenTransaction.aggregate([
-      { $match: { type: 'usage', createdAt: { $gte: startDate } } },
+    // Token Usage Analytics from NoSQL wallet audits (S_TokenAudit)
+    const tokenUsage = await TokenAudit.aggregate([
+      { $match: { createdAt: { $gte: startDate }, delta: { $lt: 0 } } },
       {
         $group: {
           _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          tokensUsed: { $sum: '$amount' },
+          tokensUsed: { $sum: { $abs: '$delta' } },
           requests: { $sum: 1 }
         }
       },
@@ -484,30 +605,37 @@ router.get('/analytics/dashboard', adminAuth, async (req, res) => {
       { $limit: 10 }
     ]);
 
-    // Top Users by Token Usage
-    const topUsers = await TokenTransaction.aggregate([
-      { $match: { type: 'usage', createdAt: { $gte: startDate } } },
+    // Top Users by Token Usage (audit-based; enrich with Astroraag user email/name)
+    const topUsersAgg = await TokenAudit.aggregate([
+      { $match: { createdAt: { $gte: startDate }, delta: { $lt: 0 } } },
       {
         $group: {
           _id: '$userId',
-          tokensUsed: { $sum: '$amount' },
+          tokensUsed: { $sum: { $abs: '$delta' } },
           requests: { $sum: 1 }
-        }
-      },
-      { $lookup: { from: 'users', localField: '_id', foreignField: '_id', as: 'user' } },
-      { $unwind: '$user' },
-      {
-        $project: {
-          userId: '$_id',
-          tokensUsed: 1,
-          requests: 1,
-          email: '$user.email',
-          userName: '$user.userName'
         }
       },
       { $sort: { tokensUsed: -1 } },
       { $limit: 10 }
     ]);
+
+    let topUsers = topUsersAgg;
+    if (prismaReady() && topUsersAgg.length) {
+      const ids = topUsersAgg
+        .map(u => parseInt(u._id, 10))
+        .filter(n => Number.isFinite(n));
+      const sso = await prisma.sso_login.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, email: true, name: true }
+      });
+      const ssoMap = new Map(sso.map(u => [u.id.toString(), u]));
+      topUsers = topUsersAgg.map(u => ({
+        ...u,
+        userId: u._id,
+        email: ssoMap.get(u._id)?.email,
+        userName: ssoMap.get(u._id)?.name
+      }));
+    }
 
     // Monthly Revenue Trend
     const monthlyRevenue = await TokenTransaction.aggregate([
