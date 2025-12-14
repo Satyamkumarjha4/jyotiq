@@ -109,7 +109,6 @@ curl -X POST http://localhost:3000/api/new/session/create \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "userId": "1",
     "category": "marriage",
     "title": "Test Session"
   }'
@@ -126,8 +125,8 @@ curl -X GET http://localhost:3000/api/new/token/balance \
 curl -X POST http://localhost:3000/api/new/chat/SESSION_ID/message \
   -H "Authorization: Bearer YOUR_JWT_TOKEN" \
   -H "Content-Type: application/json" \
+  -H "X-Idempotency-Key: client-msg-uuid-123" \
   -d '{
-    "userId": "1",
     "message": "What is my marriage compatibility?"
   }'
 ```
@@ -170,4 +169,5 @@ Check server console for detailed logs:
 - Duplicate message detection prevents double deduction
 - Sessions are stored in MongoDB
 - User birth details come from Prisma (Astroraag DB)
+
 

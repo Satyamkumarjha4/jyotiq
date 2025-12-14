@@ -4,6 +4,8 @@ const OperationLog = require("../models/S_OperationLog");
 
 const { deductOneToken } = require("../services/S_deductToken");
 const { streamLLMResponse } = require("./S_LLMController");
+const mongoose = require("mongoose");
+// (crypto previously used for hashing; kept out now in favor of client idempotency keys)
 
 // --------------------------------------------------------------
 // 🔥 Build Full Astrology Context for LLM
@@ -68,6 +70,9 @@ module.exports = {
   async getMessages(req, res, next) {
     try {
       const { sessionId } = req.params;
+      if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+        return res.status(400).json({ success: false, error: "INVALID_SESSION_ID" });
+      }
       const messages = await Message.find({ sessionId }).sort({ createdAt: 1 });
 
       return res.json({ success: true, messages });
@@ -79,50 +84,56 @@ module.exports = {
   async sendMessage(req, res, next) {
     try {
       const { sessionId } = req.params;
-      const { userId, message } = req.body;
+      if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+        return res.status(400).json({ success: false, error: "INVALID_SESSION_ID" });
+      }
+
+      // Always trust authenticated user (never the request body)
+      const userId =
+        req.userId?.toString() ||
+        req.user?.id?.toString() ||
+        req.user?._id?.toString();
+
+      const { message, clientMessageId } = req.body || {};
 
       if (!message) return res.status(400).json({ error: "Message is required" });
+      if (typeof message !== "string" || !message.trim()) {
+        return res.status(400).json({ error: "Message is required" });
+      }
+      if (message.length > 2000) {
+        return res.status(400).json({ error: "Message too long (max 2000 chars)" });
+      }
+      if (!userId) {
+        return res.status(401).json({ error: "Authentication required" });
+      }
 
       const session = await ChatSession.findById(sessionId);
       if (!session) return res.status(404).json({ error: "Session not found" });
+      if (session.userId?.toString() !== userId.toString()) {
+        return res.status(403).json({ error: "UNAUTHORIZED_SESSION_ACCESS" });
+      }
+      if (session.status && session.status !== "active") {
+        return res.status(409).json({ error: "SESSION_NOT_ACTIVE", status: session.status });
+      }
+
+      const normalizedMessage = message.trim();
+      const headerKey = req.headers["x-idempotency-key"];
+      const effectiveClientMessageId =
+        (typeof clientMessageId === "string" && clientMessageId.trim()) ? clientMessageId.trim() :
+        (typeof headerKey === "string" && headerKey.trim()) ? headerKey.trim() :
+        null;
 
       // --------------------------------------------------------------
       // TOKEN DEDUCTION (with duplicate detection)
       // --------------------------------------------------------------
       let tokenDeductionResult = null;
       try {
-        // Generate a unique message hash for idempotency
-        // Hash is based on message content, user, and session to detect exact duplicate messages
-        const crypto = require('crypto');
-        const messageHash = crypto
-          .createHash('md5')
-          .update(`${userId}_${sessionId}_${message.trim()}`)
-          .digest('hex');
-        
-        // Check if this exact message was already saved recently (within last 30 seconds)
-        // This prevents processing the same message twice
-        const recentMessage = await Message.findOne({
-          sessionId,
-          sender: 'user',
-          message: message.trim(),
-          createdAt: { $gte: new Date(Date.now() - 30000) } // Within last 30 seconds
-        }).sort({ createdAt: -1 });
-        
-        if (recentMessage) {
-          // Message was already processed recently, return success without deducting token again
-          console.warn(`[CHAT] Duplicate message detected for session ${sessionId}, skipping token deduction`);
-          return res.status(200).json({
-            success: true,
-            message: "Message already processed",
-            duplicate: true
-          });
-        }
-
         tokenDeductionResult = await deductOneToken(userId, sessionId, {
           reason: "message_usage",
-          messageHash,
+          clientMessageId: effectiveClientMessageId,
+          idempotencyKey: effectiveClientMessageId,
           metadata: {
-            messageLength: message.length,
+            messageLength: normalizedMessage.length,
             timestamp: new Date().toISOString(),
           }
         });
@@ -135,11 +146,12 @@ module.exports = {
           });
         }
         if (tokenErr.message === "DUPLICATE_DEDUCTION" || tokenErr.code === "DUPLICATE_DEDUCTION") {
-          // If duplicate, return success but don't process again
           console.warn(`[CHAT] Duplicate token deduction prevented for session ${sessionId}`);
-          return res.status(409).json({ 
-            error: "Message already processed",
-            message: "This message has already been processed. Token was already deducted."
+          // If duplicate, do not re-process; return ok so client retry is safe.
+          return res.status(200).json({
+            success: true,
+            duplicate: true,
+            message: "Duplicate request ignored (already processed)"
           });
         }
         // For other errors, throw to be handled by error handler
@@ -149,14 +161,26 @@ module.exports = {
       // --------------------------------------------------------------
       // SAVE USER MESSAGE
       // --------------------------------------------------------------
-      await Message.create({ sessionId, sender: "user", message });
+      await Message.create({
+        sessionId,
+        sender: "user",
+        message: normalizedMessage,
+        meta: {
+          ...(effectiveClientMessageId ? { clientMessageId: effectiveClientMessageId } : {}),
+          tokenDeduction: tokenDeductionResult || null
+        }
+      });
 
       await OperationLog.create({
         sessionId,
         userId,
         level: "info",
         event: "user_message",
-        message
+        message: normalizedMessage,
+        metadata: {
+          ...(effectiveClientMessageId ? { clientMessageId: effectiveClientMessageId } : {}),
+          tokenDeduction: tokenDeductionResult || null
+        }
       });
 
       // --------------------------------------------------------------
@@ -178,7 +202,7 @@ module.exports = {
         snapshot: session.kundliSnapshot,
         astrologyContext: contextText,
         history,
-        userMessage: message,
+        userMessage: normalizedMessage,
         sessionId,
         res,
       });
@@ -203,6 +227,11 @@ module.exports = {
       }
 
     } catch (err) {
+      // If streaming already started/ended, avoid attempting JSON response.
+      if (res.headersSent) {
+        console.error("[CHAT] Error after headers sent:", err);
+        return;
+      }
       next(err);
     }
   }

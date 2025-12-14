@@ -67,8 +67,8 @@ async function getUserBirthDetails(userId) {
 module.exports = {
   async createSession(req, res, next) {
     try {
-      // Get userId from body, params, or authenticated user
-      const userId = req.body?.userId || req.params?.userId || req.user?.id || req.user?._id?.toString() || req.userId;
+      // Always trust authenticated user (never the request body)
+      const userId = req.userId?.toString() || req.user?.id?.toString() || req.user?._id?.toString();
       const { title, category = "general" } = req.body;
 
       if (!userId) {
@@ -88,6 +88,7 @@ module.exports = {
 
       // 2️⃣ Check Redis for cached snapshot
       let snapshot = await getCachedSnapshot(userId, category);
+      let charts = null;
       if (snapshot) {
         logOperation({
           sessionId: null,
@@ -106,7 +107,6 @@ module.exports = {
           message: "Calling PyHora for charts..."
         });
 
-        let charts;
         try {
           charts = await fetchChartsFromPyHora(birthDetails, category);
         } catch (error) {
@@ -137,13 +137,12 @@ module.exports = {
         snapshot.fullCharts = buildSnapshot(charts).fullCharts;
       }
 
-      // 6️⃣ Create Mongo Session (with timeout handling)
+      // 6️⃣ Create Mongo Session
       let session;
       let sessionId;
       
       try {
-        // Try to create session in MongoDB with timeout
-        const createPromise = ChatSession.create({
+        session = await ChatSession.create({
           userId: String(userId),
           category,
           title: title || `Astrology Session - ${category}`,
@@ -159,52 +158,14 @@ module.exports = {
             maxTokens: 900
           }
         });
-
-        // Add timeout to prevent hanging (5 seconds)
-        const timeoutPromise = new Promise((_, reject) => {
-          setTimeout(() => reject(new Error('MongoDB operation timed out')), 5000);
-        });
-
-        session = await Promise.race([createPromise, timeoutPromise]);
         sessionId = session._id.toString();
       } catch (mongoError) {
-        // If MongoDB is not available or times out, create a temporary session
-        const isTimeout = mongoError.message && (
-          mongoError.message.includes('buffering timed out') || 
-          mongoError.message.includes('timed out') ||
-          mongoError.message.includes('MongoDB operation timed out')
-        );
-        
-        if (isTimeout || mongoError.name === 'MongooseError') {
-          console.warn(`[SESSION] MongoDB not available or timed out for user ${userId}:`, mongoError.message);
-          console.warn(`[SESSION] Creating temporary session (not persisted to database)`);
-          
-          // Generate a temporary session ID
-          const crypto = require('crypto');
-          sessionId = `temp_${crypto.randomBytes(12).toString('hex')}`;
-          
-          session = {
-            _id: sessionId,
-            userId: String(userId),
-            category,
-            title: title || `Astrology Session - ${category}`,
-            kundliSnapshot: {
-              short: snapshot.short,
-              essentials: snapshot.essentials,
-              fullCharts: snapshot.fullCharts,
-              generatedAt: new Date()
-            },
-            modelConfig: {
-              modelName: process.env.OPENAI_MODEL || "gpt-4o-mini",
-              temperature: 0.25,
-              maxTokens: 900
-            },
-            isTemporary: true // Flag to indicate this is not persisted
-          };
-        } else {
-          // For other unexpected errors, throw
-          throw mongoError;
-        }
+        console.error(`[SESSION] MongoDB session create failed for user ${userId}:`, mongoError);
+        return res.status(503).json({
+          success: false,
+          error: "SESSION_CREATE_FAILED",
+          message: "Unable to create session at the moment. Please try again shortly."
+        });
       }
 
       // 7️⃣ Log creation
@@ -221,7 +182,7 @@ module.exports = {
         sessionId: sessionId,
         snapshot: session.kundliSnapshot,
         modelConfig: session.modelConfig,
-        isTemporary: session.isTemporary || false
+        isTemporary: false
       });
 
     } catch (err) {
@@ -271,10 +232,15 @@ module.exports = {
   -------------------------------------------------- */
   async listSessions(req, res, next) {
     try {
-      const userId = req.params?.userId || req.userId; // Support both param and authenticated user
+      const userId = req.userId?.toString(); // authenticated user only
+      const requestedUserId = req.params?.userId?.toString();
 
       if (!userId) {
         return res.status(400).json({ error: "userId required" });
+      }
+
+      if (requestedUserId && requestedUserId !== userId) {
+        return res.status(403).json({ error: "UNAUTHORIZED" });
       }
 
       const sessions = await ChatSession.find({ userId: String(userId) }).sort({

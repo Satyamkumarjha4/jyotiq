@@ -61,7 +61,6 @@ async function testCreateSession() {
     const response = await axios.post(
       `${API_BASE_URL}/api/new/session/create`,
       {
-        userId: TEST_USER_ID,
         category: 'marriage', // Options: marriage, career, health, etc.
         title: 'Test Marriage Consultation'
       },
@@ -145,11 +144,12 @@ async function testSendMessage(sessionId) {
     const balanceBefore = await testGetTokenBalance();
     
     logInfo('Sending message...');
+    const clientMessageId = `test_${Date.now()}_${Math.random().toString(36).slice(2)}`;
     const response = await axios.post(
       `${API_BASE_URL}/api/new/chat/${sessionId}/message`,
       {
-        userId: TEST_USER_ID,
-        message: 'What is my marriage compatibility?'
+        message: 'What is my marriage compatibility?',
+        clientMessageId
       },
       {
         headers: {
@@ -357,4 +357,5 @@ module.exports = {
   testGetMessages,
   runTests
 };
+
 
