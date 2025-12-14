@@ -10,6 +10,7 @@
     "test:token": "node test/generateTestToken.js",
     "test:user": "node test/checkUser.js",
     "admin:token": "node scripts/issueAdminToken.js",
+    "init:nosql": "node scripts/initNoSqlTokenCollections.js",
     "install:redis": "./scripts/install-redis.sh",
     "start": "node server.js",
     "dev": "nodemon server.js",
