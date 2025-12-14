@@ -1,5 +1,12 @@
 // Environment configuration for B2B Admin app
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000';
+const DEFAULT_ORIGIN =
+  typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : "http://localhost:3000";
+
+// In dev, prefer same-origin and rely on Vite proxy for /api + /socket.io.
+// In prod, set VITE_API_BASE_URL to your backend (or keep same-origin behind a reverse proxy).
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || DEFAULT_ORIGIN;
 
 // Admin app configuration
 export const ADMIN_CONFIG = {
