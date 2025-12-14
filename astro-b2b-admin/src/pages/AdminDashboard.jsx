@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Box,
   Container,
@@ -61,6 +61,8 @@ import {
 } from 'recharts';
 import { adminApiService } from '../services/adminApiService';
 import { BookOpen } from 'lucide-react';
+import { ADMIN_CONFIG } from '../config';
+import { getRealtimeSocket } from '../services/realtimeService';
 
 const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
@@ -87,11 +89,72 @@ const AdminDashboard = () => {
   const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'info' });
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+  const refreshTimerRef = useRef(null);
+  const socketRef = useRef(null);
 
   useEffect(() => {
     fetchDashboardData();
-    const interval = setInterval(fetchDashboardData, 30000); // Refresh every 30 seconds
-    return () => clearInterval(interval);
+
+    // Poll fallback (production safe even if sockets drop)
+    const interval = setInterval(
+      fetchDashboardData,
+      ADMIN_CONFIG.REALTIME?.FALLBACK_POLL_MS || ADMIN_CONFIG.DASHBOARD_REFRESH_INTERVAL
+    );
+
+    // Realtime updates via Socket.IO (debounced refresh)
+    if (ADMIN_CONFIG.REALTIME?.ENABLED) {
+      const socket = getRealtimeSocket();
+      socketRef.current = socket;
+
+      const debounceMs = ADMIN_CONFIG.REALTIME?.REFRESH_DEBOUNCE_MS || 1200;
+      const scheduleRefresh = () => {
+        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = setTimeout(() => {
+          fetchDashboardData();
+        }, debounceMs);
+      };
+
+      const onOpLog = (payload) => {
+        // Refresh dashboard only for relevant events to avoid thrash
+        const evt = payload?.event;
+        if (!evt) return;
+        if (
+          evt === 'token_deduct' ||
+          evt === 'credit_tokens' ||
+          evt === 'debit_tokens' ||
+          evt === 'session_created' ||
+          evt === 'user_message' ||
+          evt === 'assistant_message_saved' ||
+          evt === 'framework_created' ||
+          evt === 'rule_created'
+        ) {
+          scheduleRefresh();
+        }
+      };
+
+      socket.on('operation_log', onOpLog);
+
+      // Also refresh once on reconnect to catch up
+      socket.on('connect', scheduleRefresh);
+      socket.on('reconnect', scheduleRefresh);
+
+      return () => {
+        clearInterval(interval);
+        try {
+          socket.off('operation_log', onOpLog);
+          socket.off('connect', scheduleRefresh);
+          socket.off('reconnect', scheduleRefresh);
+        } catch (e) {
+          // ignore
+        }
+        if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+      };
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
   }, []);
 
   const fetchDashboardData = async () => {

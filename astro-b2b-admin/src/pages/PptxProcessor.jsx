@@ -48,7 +48,10 @@ const PptxProcessor = () => {
 
   // Setup socket connection
   useEffect(() => {
-    const socketConnection = io(apiurl);
+    const socketConnection = io(apiurl, {
+      transports: ['websocket', 'polling'],
+      auth: { token: localStorage.getItem('local_token') || '' }
+    });
     setSocket(socketConnection);
 
     socketConnection.on('processing-progress', (progressData) => {

@@ -8,6 +8,7 @@ const cors = require('cors');
 require('dotenv').config();
 const { createServer } = require('http');
 const { Server } = require('socket.io');
+const jwt = require("jsonwebtoken");
 
 // Database & Services
 const connectDB = require('./config/database');
@@ -71,6 +72,38 @@ const io = new Server(server, {
 
 // Make Socket.IO available in routes
 app.set('io', io);
+// Make Socket.IO available to models/services
+try {
+  const { setIO } = require("./config/realtime");
+  setIO(io);
+} catch (e) {
+  console.warn("[SERVER] Failed to set realtime io instance:", e.message);
+}
+
+// Socket auth (production-friendly): require JWT, attach userId to socket
+io.use((socket, next) => {
+  try {
+    const token =
+      socket.handshake.auth?.token ||
+      socket.handshake.headers?.authorization?.toString()?.replace(/^Bearer\s+/i, "") ||
+      socket.handshake.query?.token;
+
+    if (!token) {
+      return next(new Error("unauthorized"));
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY || process.env.JWT_SECRET);
+    const userId = decoded.id || decoded.user_id || decoded.userId;
+    if (!userId) {
+      return next(new Error("unauthorized"));
+    }
+
+    socket.userId = userId.toString();
+    return next();
+  } catch (err) {
+    return next(new Error("unauthorized"));
+  }
+});
 
 
 /**
