@@ -8,6 +8,7 @@ const { TokenBalance, TokenTransaction, ApiKey, ApiRequest, TokenPackage } = req
 const prisma = require('../config/prismaClient');
 const TokenWallet = require('../models/S_TokenWallet');
 const TokenAudit = require('../models/S_TokenAudit');
+const mongoose = require('mongoose');
 
 // Apply authentication and admin check to all routes
 router.use(authenticate);
@@ -15,6 +16,11 @@ router.use(adminAuth);
 
 function prismaReady() {
   return prisma && typeof prisma.sso_login?.findMany === 'function';
+}
+
+function mongoReady() {
+  // 1 = connected
+  return mongoose.connection && mongoose.connection.readyState === 1;
 }
 
 function buildSsoUserSearchWhere(search) {
@@ -30,14 +36,30 @@ function buildSsoUserSearchWhere(search) {
 }
 
 async function attachMongoTokenBalances(ssoUsers) {
-  const userIds = (ssoUsers || []).map(u => u.id.toString());
-  const wallets = await TokenWallet.find({ userId: { $in: userIds } })
+  if (!mongoReady()) {
+    // Don't break user list if Mongo is down; tokens will show as 0.
+    if (process.env.NODE_ENV !== 'test') {
+      console.warn('[ADMIN_USERS] MongoDB not connected. Token balances will show as 0.');
+    }
+    return (ssoUsers || []).map(u => ({ ...u, availableTokens: 0 }));
+  }
+  // Wallets may be keyed by either sso_login.id (numeric string) OR parentAccountId
+  const idKeys = (ssoUsers || []).map(u => u.id.toString());
+  const parentKeys = (ssoUsers || [])
+    .map(u => (u.parentAccountId ? u.parentAccountId.toString() : null))
+    .filter(Boolean);
+  const lookupKeys = Array.from(new Set([...idKeys, ...parentKeys]));
+
+  const wallets = await TokenWallet.find({ userId: { $in: lookupKeys } })
     .select({ userId: 1, balance: 1 })
     .lean();
   const byUserId = new Map(wallets.map(w => [w.userId, w.balance || 0]));
   return ssoUsers.map(u => ({
     ...u,
-    availableTokens: byUserId.get(u.id.toString()) || 0
+    availableTokens:
+      byUserId.get(u.id.toString()) ??
+      (u.parentAccountId ? byUserId.get(u.parentAccountId.toString()) : undefined) ??
+      0
   }));
 }
 
@@ -257,6 +279,9 @@ router.get('/users/:userId', async (req, res) => {
     }
 
     const wallet = await TokenWallet.findOne({ userId: user.id.toString() }).lean();
+    const walletByParent = (!wallet && user.parentAccountId)
+      ? await TokenWallet.findOne({ userId: user.parentAccountId.toString() }).lean()
+      : null;
 
     res.json({
       success: true,
@@ -275,7 +300,7 @@ router.get('/users/:userId', async (req, res) => {
           birth_place: user.birth_place
         },
         // token (NoSQL)
-        availableTokens: wallet?.balance || 0
+        availableTokens: (wallet?.balance ?? walletByParent?.balance ?? 0)
       }
     });
   } catch (error) {
@@ -552,17 +577,19 @@ router.get('/analytics/dashboard', adminAuth, async (req, res) => {
     const userGrowth = [];
 
     // Token Usage Analytics from NoSQL wallet audits (S_TokenAudit)
-    const tokenUsage = await TokenAudit.aggregate([
-      { $match: { createdAt: { $gte: startDate }, delta: { $lt: 0 } } },
-      {
-        $group: {
-          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-          tokensUsed: { $sum: { $abs: '$delta' } },
-          requests: { $sum: 1 }
-        }
-      },
-      { $sort: { _id: 1 } }
-    ]);
+    const tokenUsage = mongoReady()
+      ? await TokenAudit.aggregate([
+          { $match: { createdAt: { $gte: startDate }, delta: { $lt: 0 } } },
+          {
+            $group: {
+              _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+              tokensUsed: { $sum: { $abs: '$delta' } },
+              requests: { $sum: 1 }
+            }
+          },
+          { $sort: { _id: 1 } }
+        ])
+      : [];
 
     // Revenue Data by Package
     const revenueByPackage = await TokenTransaction.aggregate([
@@ -606,18 +633,20 @@ router.get('/analytics/dashboard', adminAuth, async (req, res) => {
     ]);
 
     // Top Users by Token Usage (audit-based; enrich with Astroraag user email/name)
-    const topUsersAgg = await TokenAudit.aggregate([
-      { $match: { createdAt: { $gte: startDate }, delta: { $lt: 0 } } },
-      {
-        $group: {
-          _id: '$userId',
-          tokensUsed: { $sum: { $abs: '$delta' } },
-          requests: { $sum: 1 }
-        }
-      },
-      { $sort: { tokensUsed: -1 } },
-      { $limit: 10 }
-    ]);
+    const topUsersAgg = mongoReady()
+      ? await TokenAudit.aggregate([
+          { $match: { createdAt: { $gte: startDate }, delta: { $lt: 0 } } },
+          {
+            $group: {
+              _id: '$userId',
+              tokensUsed: { $sum: { $abs: '$delta' } },
+              requests: { $sum: 1 }
+            }
+          },
+          { $sort: { tokensUsed: -1 } },
+          { $limit: 10 }
+        ])
+      : [];
 
     let topUsers = topUsersAgg;
     if (prismaReady() && topUsersAgg.length) {
