@@ -1,29 +1,25 @@
 // models/TokenWallet.js
 const mongoose = require("mongoose");
-const Schema = mongoose.Schema;
 
-const TokenWalletSchema = new Schema({
-  userId: { type: String, required: true, unique: true, index: true },
-  balance: { 
-    type: Number, 
-    required: true, 
-    default: 0,
-    min: 0,
-    validate: {
-      validator: Number.isInteger,
-      message: "balance must be an integer"
-    }
-  },
-  currency: { type: String, default: "tokens" },
-  /**
-   * Recent idempotency keys for deductions.
-   * Used to prevent double-charging in a single atomic update, even without Mongo transactions.
-   */
-  recentDeductionKeys: {
-    type: [String],
-    default: [],
+const TokenWalletSchema = new mongoose.Schema({
+  userId: {
+    type: String, // sso_login.id
+    required: true,
+    unique: true,
     index: true
+  },
+
+  balance: {
+    type: Number,
+    default: 20, // 👈 lifetime free tokens
+    min: 0
+  },
+
+  freeGranted: {
+    type: Boolean,
+    default: true // ensures free tokens are once-only
   }
+
 }, { timestamps: true });
 
-module.exports = mongoose.models.TokenWallet || mongoose.model("TokenWallet", TokenWalletSchema);
+module.exports = mongoose.model("TokenWallet", TokenWalletSchema);
