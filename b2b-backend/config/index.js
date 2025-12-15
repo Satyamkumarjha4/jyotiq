@@ -12,7 +12,7 @@ if (process.env.NODE_ENV === "dev") {
 module.exports = {
   port: process.env.PORT || 4000,
   mongoUri: process.env.MONGO_URI,
-  databaseUrl: DATABASE,
+  databaseUrl: process.env.DATABASE_URL,
   redisUrl: process.env.REDIS_URL,
   openaiApiKey: process.env.OPENAI_API_KEY,
   openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",

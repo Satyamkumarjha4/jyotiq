@@ -68,7 +68,7 @@ module.exports = {
   async createSession(req, res, next) {
     try {
       // Always trust authenticated user (never the request body)
-      const userId = req.userId?.toString() || req.user?.id?.toString() || req.user?._id?.toString();
+      const userId = req.userId;
       const { title, category = "general" } = req.body;
 
       if (!userId) {
