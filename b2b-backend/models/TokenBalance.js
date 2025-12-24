@@ -3,10 +3,10 @@ const mongoose = require('mongoose');
 
 const tokenBalanceSchema = new mongoose.Schema({
   userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true,
-    unique: true
+    type: Number,   // 👈 Prisma user id
+  required: true,
+  unique: true,
+  index: true
   },
   totalTokens: {
     type: Number,
