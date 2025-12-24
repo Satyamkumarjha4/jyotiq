@@ -3,10 +3,11 @@ const mongoose = require('mongoose');
 
 const apiKeySchema = new mongoose.Schema({
   userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
+  type: Number,        // Prisma user id
+  required: true,
+  index: true
+}
+,
   key: {
     type: String,
     required: true,

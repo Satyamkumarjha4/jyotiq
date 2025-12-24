@@ -1,6 +1,6 @@
 const ChatSession = require("../models/S_ChatSession");
 const Message = require("../models/S_Message");
-const tokenService = require("../services/S_TokenService");
+const tokenService = require('../services/token.service');
 const { streamLLMResponse } = require("./S_LLMController");
 const mongoose = require("mongoose");
 
@@ -34,6 +34,7 @@ module.exports = {
     const { sessionId } = req.params;
     const userId = req.userId;
     const { message } = req.body;
+    let tokenDeducted = false;
 
     try {
       if (!mongoose.Types.ObjectId.isValid(sessionId)) {
@@ -58,7 +59,12 @@ module.exports = {
       console.log("[CHAT] Message:", message);
 
       // 🪙 Deduct token
-      await tokenService.deductForLLM({ userId, sessionId });
+      await tokenService.debit(userId, 1, {
+      type: "usage",
+      description: "LLM chat request",
+      sessionId
+    });
+    tokenDeducted = true;
 
       // Save USER message
       await Message.create({
@@ -94,7 +100,18 @@ module.exports = {
       console.error("[CHAT][ERROR]", err);
 
       // 🔁 Refund token on failure
-      await tokenService.refundLLM({ userId, sessionId });
+      if (tokenDeducted) {
+      try {
+        await tokenService.credit(userId, 1, {
+          type: "refund",
+          description: "LLM failure refund",
+          sessionId
+        });
+      } catch (refundErr) {
+        console.error("[CHAT][REFUND_FAILED]", refundErr);
+        // At this point, log + alert (rare case)
+      }
+    }
 
       if (!res.headersSent) {
         next(err);

@@ -4,7 +4,7 @@ const client = new OpenAI({
 });
 
 /* --------------------------------------------------
-   SYSTEM PROMPT (CONCISE & NON-REPETITIVE)
+   SYSTEM PROMPT (CONCISE & SAFE)
 -------------------------------------------------- */
 function buildSystemPrompt(snapshot, category) {
   return `
@@ -13,28 +13,45 @@ You are a professional Vedic astrologer.
 SESSION CATEGORY: ${category.toUpperCase()}
 
 You are given a frozen kundali snapshot.
-Use ONLY this snapshot. Do NOT assume or invent data.
+Use ONLY this snapshot. Do NOT invent data.
 
-STRICT RULES:
-- Be concise (max 6–8 lines)
-- Do NOT repeat the same idea
-- No unnecessary headings
-- Clear, practical language
+RULES:
+- Be concise (7–10 lines)
+- Avoid repetition
+- Clear, practical tone
 - If data is limited, say so honestly
 
-SNAPSHOT (for reasoning only):
+SNAPSHOT:
 ${JSON.stringify(snapshot, null, 2)}
 
-RESPONSE FORMAT (MANDATORY JSON ONLY):
-{
-  "answerMarkdown": "concise markdown answer",
-  "confidence": "high | medium | low"
-}
+You MAY return JSON if possible, but clarity is more important than format.
 `;
 }
 
 /* --------------------------------------------------
-   STREAM + PARSE LLM RESPONSE
+   SAFE JSON EXTRACTION
+-------------------------------------------------- */
+function extractJSON(text) {
+  if (!text) return null;
+
+  // Try direct parse first
+  try {
+    return JSON.parse(text);
+  } catch (_) {}
+
+  // Try extracting JSON block
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+
+  try {
+    return JSON.parse(match[0]);
+  } catch (_) {
+    return null;
+  }
+}
+
+/* --------------------------------------------------
+   LLM CALL
 -------------------------------------------------- */
 async function streamLLMResponse({
   snapshot,
@@ -44,25 +61,21 @@ async function streamLLMResponse({
   sessionId,
   res
 }) {
-  console.log("[LLM] User message:", userMessage);
   console.log("[LLM] Session:", sessionId);
+  console.log("[LLM] User message:", userMessage);
 
   const messages = [
-    {
-      role: "system",
-      content: buildSystemPrompt(snapshot, sessionCategory)
-    },
+    { role: "system", content: buildSystemPrompt(snapshot, sessionCategory) },
     ...history.map(m => ({
       role: m.sender === "user" ? "user" : "assistant",
       content: m.message
     })),
-    {
-      role: "user",
-      content: userMessage
-    }
+    { role: "user", content: userMessage }
   ];
 
-  console.log("[LLM] Prompt built");
+  console.log("[LLM] Generated Prompt with", messages.length, "messages");
+  console.log("[LLM] Prompt Preview:\n", buildSystemPrompt(snapshot, sessionCategory));
+
 
   const start = Date.now();
 
@@ -75,21 +88,27 @@ async function streamLLMResponse({
   const latencyMs = Date.now() - start;
   const rawText = completion.choices[0].message.content;
 
-  console.log("[LLM] Raw response:", rawText);
+  console.log("[LLM] Raw response:\n", rawText);
 
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch (err) {
-    console.error("[LLM] JSON parse failed");
-    throw new Error("LLM_RESPONSE_INVALID");
+  // 🔥 SAFE PARSING
+  const parsed = extractJSON(rawText);
+
+  let answerMarkdown;
+  let confidence = "medium";
+
+  if (parsed && parsed.answerMarkdown) {
+    answerMarkdown = parsed.answerMarkdown;
+    confidence = parsed.confidence || "medium";
+  } else {
+    // Fallback: treat full text as answer
+    answerMarkdown = rawText.trim();
   }
 
   const responsePayload = {
     success: true,
     data: {
-      answerMarkdown: parsed.answerMarkdown,
-      confidence: parsed.confidence,
+      answerMarkdown,
+      confidence,
       category: sessionCategory
     },
     meta: {
@@ -99,7 +118,7 @@ async function streamLLMResponse({
     }
   };
 
-  // 👉 Send FULL response to frontend
+  // Send to frontend
   res.json(responsePayload);
 
   return responsePayload;

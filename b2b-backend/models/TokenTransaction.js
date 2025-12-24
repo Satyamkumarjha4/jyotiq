@@ -3,10 +3,11 @@ const mongoose = require('mongoose');
 
 const tokenTransactionSchema = new mongoose.Schema({
   userId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
+  type: Number,        // Prisma user id
+  required: true,
+  index: true
+}
+,
   type: {
     type: String,
     enum: ['purchase', 'usage', 'refund', 'bonus', 'admin_credit', 'admin_debit'],
