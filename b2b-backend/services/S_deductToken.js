@@ -1,7 +1,6 @@
 const TokenWallet = require("../models/S_TokenWallet");
 const TokenAudit = require("../models/S_TokenAudit");
 const OperationLog = require("../models/S_OperationLog");
-const mongoose = require("mongoose");
 
 /**
  * Deduct one token for each chat message
@@ -18,17 +17,11 @@ const mongoose = require("mongoose");
  * @throws {Error} DUPLICATE_DEDUCTION if token already deducted for this message
  */
 async function deductOneToken(userId, sessionId, options = {}) {
-  const session = await mongoose.startSession();
-  let transactionStarted = false;
-  let transactionAborted = false;
-
   try {
-    session.startTransaction();
-    transactionStarted = true;
     const { 
       reason = "message_usage", 
-      messageId = null,
-      messageHash = null,
+      clientMessageId = null,
+      idempotencyKey = null,
       metadata = {} 
     } = options;
 
@@ -40,145 +33,122 @@ async function deductOneToken(userId, sessionId, options = {}) {
       throw new Error("SESSION_ID_REQUIRED");
     }
 
-    // Create unique identifier for idempotency check
-    const idempotencyKey = messageId 
-      ? `msg_${messageId}` 
-      : messageHash 
-      ? `hash_${messageHash}` 
-      : `session_${sessionId}_${Date.now()}`;
+    const normalizedUserId = userId.toString();
+    const effectiveIdempotencyKey = (idempotencyKey || clientMessageId || "").toString().trim() || null;
 
-    // Check for duplicate deduction (idempotency protection)
-    // Only check for exact duplicates by messageHash or messageId
-    // This prevents the same message from being processed twice (e.g., retry requests)
-    if (messageHash || messageId) {
-      const duplicateQuery = {
-        userId: userId.toString(),
-        delta: -1,
-        reason: reason
-      };
-
-      // Add messageHash or messageId to query if provided
-      if (messageHash && messageId) {
-        duplicateQuery.$or = [
-          { 'metadata.messageHash': messageHash },
-          { 'metadata.messageId': messageId }
-        ];
-      } else if (messageHash) {
-        duplicateQuery['metadata.messageHash'] = messageHash;
-      } else if (messageId) {
-        duplicateQuery['metadata.messageId'] = messageId;
-      }
-
-      const exactDuplicate = await TokenAudit.findOne(duplicateQuery)
-        .sort({ createdAt: -1 })
-        .session(session);
-
-      if (exactDuplicate) {
-        if (transactionStarted && !transactionAborted) {
-          await session.abortTransaction();
-          transactionAborted = true;
-        }
-        const error = new Error("DUPLICATE_DEDUCTION");
-        error.code = "DUPLICATE_DEDUCTION";
-        error.message = "Token already deducted for this message";
-        throw error;
-      }
-    }
-
-    // Find or create wallet with write concern to prevent race conditions
-    let wallet = await TokenWallet.findOne({ userId }).session(session);
-
-  if (!wallet) {
-      // Create wallet with 0 balance if it doesn't exist
-      wallet = await TokenWallet.create(
-        [{ userId, balance: 0, currency: "tokens" }],
-        { session }
-      );
-      wallet = wallet[0];
-    }
-
-    // Use atomic update to prevent race conditions
-    // This ensures only one deduction happens even with concurrent requests
-    const updateResult = await TokenWallet.findOneAndUpdate(
-      { 
-        userId,
-        balance: { $gte: 1 } // Only update if balance is at least 1
-      },
-      { 
-        $inc: { balance: -1 } // Atomic decrement
-      },
-      { 
-        session,
-        new: true,
-        runValidators: true
-      }
+    // Ensure wallet exists
+    await TokenWallet.updateOne(
+      { userId: normalizedUserId },
+      { $setOnInsert: { userId: normalizedUserId, balance: 0, currency: "tokens", recentDeductionKeys: [] } },
+      { upsert: true }
     );
+
+    // Atomic update:
+    // - balance must be >= 1
+    // - if idempotency key exists, it must not already be present in recentDeductionKeys
+    const query = {
+      userId: normalizedUserId,
+      balance: { $gte: 1 },
+    };
+    if (effectiveIdempotencyKey) {
+      query.recentDeductionKeys = { $ne: effectiveIdempotencyKey };
+    }
+
+    const update = {
+      $inc: { balance: -1 }
+    };
+    if (effectiveIdempotencyKey) {
+      update.$push = {
+        recentDeductionKeys: {
+          $each: [effectiveIdempotencyKey],
+          $slice: -100
+        }
+      };
+    }
+
+    const updateResult = await TokenWallet.findOneAndUpdate(query, update, {
+      new: true,
+      runValidators: true
+    });
 
     // If updateResult is null, it means balance was less than 1
-        if (!updateResult) {
-          if (transactionStarted && !transactionAborted) {
-            await session.abortTransaction();
-            transactionAborted = true;
-          }
-          const error = new Error("INSUFFICIENT_TOKENS");
-          error.code = "INSUFFICIENT_TOKENS";
-          error.balance = wallet.balance;
-          throw error;
-        }
+    if (!updateResult) {
+      const wallet = await TokenWallet.findOne({ userId: normalizedUserId });
+      const currentBalance = wallet?.balance ?? 0;
 
-    wallet = updateResult;
-    const balanceBefore = wallet.balance + 1; // Add back the deducted token to get before balance
-    const balanceAfter = wallet.balance;
+      // Distinguish duplicate vs insufficient
+      if (effectiveIdempotencyKey && wallet?.recentDeductionKeys?.includes(effectiveIdempotencyKey)) {
+        const dup = new Error("DUPLICATE_DEDUCTION");
+        dup.code = "DUPLICATE_DEDUCTION";
+        dup.balance = currentBalance;
+        throw dup;
+      }
 
-    // Create audit log with idempotency metadata
-    await TokenAudit.create(
-      [
-        {
-    userId,
-    delta: -1,
-          reason,
-    referenceId: sessionId,
-          balanceBefore,
-          balanceAfter,
-          metadata: {
-            sessionId,
-            idempotencyKey,
-            messageId,
-            messageHash,
-            ...metadata,
-          },
-        },
-      ],
-      { session }
-    );
-
-    // Create operation log
-    await OperationLog.create(
-      [
-        {
-    sessionId,
-    userId,
-    level: "info",
-    event: "token_deduct",
-          message: `Deducted 1 token from ${userId}. Balance: ${balanceBefore} → ${balanceAfter}`,
-          metadata: {
-            balanceBefore,
-            balanceAfter,
-            delta: -1,
-            idempotencyKey,
-            ...metadata,
-          },
-        },
-      ],
-      { session }
-    );
-
-    // Commit transaction (only if not already aborted)
-    if (transactionStarted && !transactionAborted) {
-      await session.commitTransaction();
+      const error = new Error("INSUFFICIENT_TOKENS");
+      error.code = "INSUFFICIENT_TOKENS";
+      error.balance = currentBalance;
+      throw error;
     }
 
-    console.log(`[TOKEN_DEDUCT] User ${userId} - Deducted 1 token. Balance: ${balanceBefore} → ${balanceAfter} | Session: ${sessionId}`);
+    const wallet = updateResult;
+    const balanceAfter = wallet.balance;
+    const balanceBefore = balanceAfter + 1;
+
+    // Create audit log with idempotency metadata
+    try {
+      await TokenAudit.create({
+        userId: normalizedUserId,
+        delta: -1,
+        reason,
+        referenceId: sessionId.toString(),
+        balanceBefore,
+        balanceAfter,
+        idempotencyKey: effectiveIdempotencyKey || undefined,
+        clientMessageId: clientMessageId || undefined,
+        metadata: {
+          sessionId: sessionId.toString(),
+          ...(effectiveIdempotencyKey ? { idempotencyKey: effectiveIdempotencyKey } : {}),
+          ...(clientMessageId ? { clientMessageId } : {}),
+          ...metadata,
+        },
+      });
+    } catch (auditErr) {
+      // If audit insert fails due to duplicate key, treat as duplicate and (best-effort) restore token
+      if (auditErr && auditErr.code === 11000 && effectiveIdempotencyKey) {
+        // Best-effort rollback: credit token back if this was an idempotent duplicate.
+        // This should be extremely rare because the wallet update is already idempotent by recentDeductionKeys,
+        // but keep this for safety in case of partial failures.
+        await TokenWallet.findOneAndUpdate(
+          { userId: normalizedUserId },
+          { $inc: { balance: 1 } },
+          { new: true }
+        );
+        const dup = new Error("DUPLICATE_DEDUCTION");
+        dup.code = "DUPLICATE_DEDUCTION";
+        dup.balance = balanceAfter + 1;
+        throw dup;
+      }
+      throw auditErr;
+    }
+
+    // Create operation log
+    await OperationLog.create({
+      sessionId,
+      userId: normalizedUserId,
+      level: "info",
+      event: "token_deduct",
+      message: `Deducted 1 token from ${normalizedUserId}. Balance: ${balanceBefore} → ${balanceAfter}`,
+      metadata: {
+        balanceBefore,
+        balanceAfter,
+        delta: -1,
+        ...(effectiveIdempotencyKey ? { idempotencyKey: effectiveIdempotencyKey } : {}),
+        ...(clientMessageId ? { clientMessageId } : {}),
+        ...metadata,
+      },
+    });
+
+    console.log(`[TOKEN_DEDUCT] User ${normalizedUserId} - Deducted 1 token. Balance: ${balanceBefore} → ${balanceAfter} | Session: ${sessionId}`);
 
     return {
       success: true,
@@ -187,24 +157,9 @@ async function deductOneToken(userId, sessionId, options = {}) {
       remainingBalance: balanceAfter,
       tokensDeducted: 1,
       sessionId,
-      idempotencyKey,
+      idempotencyKey: effectiveIdempotencyKey,
     };
   } catch (error) {
-    // Abort transaction on error (only if not already aborted)
-    if (transactionStarted && !transactionAborted) {
-      try {
-        await session.abortTransaction();
-        transactionAborted = true;
-      } catch (abortError) {
-        // Ignore errors if transaction was already aborted or committed
-        if (!abortError.message.includes("Cannot call abortTransaction") && 
-            !abortError.message.includes("Transaction not in progress") &&
-            !abortError.message.includes("has been aborted")) {
-          console.warn("[TOKEN_DEDUCT] Error aborting transaction:", abortError.message);
-        }
-      }
-    }
-
     // Log error
     console.error("[TOKEN_DEDUCT] Error:", {
       userId,
@@ -216,16 +171,6 @@ async function deductOneToken(userId, sessionId, options = {}) {
 
     // Re-throw error
     throw error;
-  } finally {
-    // End session (always, even if transaction failed)
-    try {
-      await session.endSession();
-    } catch (endError) {
-      // Ignore errors when ending session
-      if (!endError.message.includes("has ended")) {
-        console.warn("[TOKEN_DEDUCT] Error ending session:", endError.message);
-      }
-    }
   }
 }
 
@@ -241,11 +186,12 @@ async function checkTokenBalance(userId, requiredTokens = 1) {
       throw new Error("USER_ID_REQUIRED");
     }
 
-    let wallet = await TokenWallet.findOne({ userId });
+    const normalizedUserId = userId.toString();
+    let wallet = await TokenWallet.findOne({ userId: normalizedUserId });
 
     if (!wallet) {
       // Create wallet with 0 balance if it doesn't exist
-      wallet = await TokenWallet.create({ userId, balance: 0, currency: "tokens" });
+      wallet = await TokenWallet.create({ userId: normalizedUserId, balance: 0, currency: "tokens" });
     }
 
     const hasSufficientTokens = wallet.balance >= requiredTokens;
@@ -273,15 +219,16 @@ async function getTokenBalance(userId) {
       throw new Error("USER_ID_REQUIRED");
     }
 
-    let wallet = await TokenWallet.findOne({ userId });
+    const normalizedUserId = userId.toString();
+    let wallet = await TokenWallet.findOne({ userId: normalizedUserId });
 
     if (!wallet) {
       // Create wallet with 0 balance if it doesn't exist
-      wallet = await TokenWallet.create({ userId, balance: 0, currency: "tokens" });
+      wallet = await TokenWallet.create({ userId: normalizedUserId, balance: 0, currency: "tokens" });
     }
 
     return {
-      userId,
+      userId: normalizedUserId,
       balance: wallet.balance,
       currency: wallet.currency,
       updatedAt: wallet.updatedAt,
@@ -303,13 +250,7 @@ async function getTokenBalance(userId) {
  * @returns {Promise<Object>} Result object
  */
 async function addTokens(userId, amount, options = {}) {
-  const session = await mongoose.startSession();
-  let transactionStarted = false;
-  let transactionAborted = false;
-
   try {
-    session.startTransaction();
-    transactionStarted = true;
     const { reason = "token_purchase", referenceId = null, metadata = {} } = options;
 
     if (!userId) {
@@ -319,83 +260,45 @@ async function addTokens(userId, amount, options = {}) {
       throw new Error("INVALID_AMOUNT");
     }
 
-    // Find or create wallet
-    let wallet = await TokenWallet.findOne({ userId }).session(session);
+    const normalizedUserId = userId.toString();
+    const incAmount = Math.floor(amount);
 
-    if (!wallet) {
-      wallet = await TokenWallet.create(
-        [{ userId, balance: 0, currency: "tokens" }],
-        { session }
-      );
-      wallet = wallet[0];
-    }
-
-    const balanceBefore = wallet.balance;
-
-    // Add tokens
-    wallet.balance += amount;
-    await wallet.save({ session });
-
-    const balanceAfter = wallet.balance;
-
-    // Create audit log
-    await TokenAudit.create(
-      [
-        {
-          userId,
-          delta: amount,
-          reason,
-          referenceId,
-          balanceBefore,
-          balanceAfter,
-          metadata: {
-            ...metadata,
-          },
-        },
-      ],
-      { session }
+    // Atomic add
+    const updatedWallet = await TokenWallet.findOneAndUpdate(
+      { userId: normalizedUserId },
+      {
+        $inc: { balance: incAmount },
+        $setOnInsert: { currency: "tokens", recentDeductionKeys: [] }
+      },
+      { new: true, upsert: true, runValidators: true }
     );
 
-    // Commit transaction (only if not already aborted)
-    if (transactionStarted && !transactionAborted) {
-      await session.commitTransaction();
-    }
+    const balanceAfter = updatedWallet.balance;
+    const balanceBefore = balanceAfter - incAmount;
 
-    console.log(`[TOKEN_ADD] User ${userId} - Added ${amount} tokens. Balance: ${balanceBefore} → ${balanceAfter}`);
+    // Create audit log
+    await TokenAudit.create({
+      userId: normalizedUserId,
+      delta: incAmount,
+      reason,
+      referenceId,
+      balanceBefore,
+      balanceAfter,
+      metadata: { ...metadata },
+    });
+
+    console.log(`[TOKEN_ADD] User ${normalizedUserId} - Added ${incAmount} tokens. Balance: ${balanceBefore} → ${balanceAfter}`);
 
     return {
       success: true,
       balanceBefore,
       balanceAfter,
-      tokensAdded: amount,
+      tokensAdded: incAmount,
       remainingBalance: balanceAfter,
     };
   } catch (error) {
-    // Abort transaction on error (only if not already aborted)
-    if (transactionStarted && !transactionAborted) {
-      try {
-        await session.abortTransaction();
-        transactionAborted = true;
-      } catch (abortError) {
-        // Ignore errors if transaction was already aborted
-        if (!abortError.message.includes("Cannot call abortTransaction") && 
-            !abortError.message.includes("Transaction not in progress") &&
-            !abortError.message.includes("has been aborted")) {
-          console.warn("[TOKEN_ADD] Error aborting transaction:", abortError.message);
-        }
-      }
-    }
     console.error("[TOKEN_ADD] Error:", error);
     throw error;
-  } finally {
-    // End session (always)
-    try {
-      await session.endSession();
-    } catch (endError) {
-      if (!endError.message.includes("has ended")) {
-        console.warn("[TOKEN_ADD] Error ending session:", endError.message);
-      }
-    }
   }
 }
 

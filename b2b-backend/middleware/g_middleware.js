@@ -1,138 +1,107 @@
 const jwt = require("jsonwebtoken");
+const prisma = require("../config/prismaClient");
 
-/**
- * Global authentication middleware for new chat system
- * Uses JWT token to authenticate users
- */
 module.exports.g_authenticate = async (req, res, next) => {
   try {
-    // 1. Get token from header
+    console.log("[AUTH] Incoming request:", req.method, req.originalUrl);
+
+    /* ---------------------------------
+       1️⃣ Extract JWT
+    ---------------------------------- */
     const authHeader = req.headers.authorization;
-    
-    if (!authHeader) {
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
-        message: "Access denied. No authorization header provided."
+        message: "Authorization header missing or invalid"
       });
     }
 
-    // Support both "Bearer <token>" and direct token
-    const token = authHeader.startsWith("Bearer ")
-      ? authHeader.split(" ")[1]
-      : authHeader;
+    const token = authHeader.split(" ")[1];
 
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: "Access denied. No token provided."
-      });
-    }
-
-    // 2. Verify JWT
+    /* ---------------------------------
+       2️⃣ Verify JWT
+    ---------------------------------- */
     let decoded;
     try {
-      decoded = jwt.verify(token, process.env.JWT_SECRET_KEY || process.env.JWT_SECRET);
-    } catch (jwtError) {
-      if (jwtError.name === "TokenExpiredError") {
-        return res.status(401).json({
-          success: false,
-          message: "Token has expired. Please login again."
-        });
-      }
-      if (jwtError.name === "JsonWebTokenError") {
-        return res.status(401).json({
-          success: false,
-          message: "Invalid token format."
-        });
-      }
-      throw jwtError;
-    }
-
-    // 3. Extract user ID from decoded token
-    // Support both 'id' and 'user_id' fields
-    const userId = decoded.id || decoded.user_id || decoded.userId;
-
-    if (!userId) {
+      decoded = jwt.verify(token, process.env.JWT_SECRET);
+    } catch (err) {
+      console.error("[AUTH] JWT verification failed:", err.message);
       return res.status(401).json({
         success: false,
-        message: "Invalid token. User ID not found in token."
+        message: "Invalid or expired token"
       });
     }
 
-    // 4. Try to get user from MongoDB (primary user system)
-    // Only try MongoDB if userId looks like a MongoDB ObjectId (24 hex characters)
-    try {
-      const mongoose = require("mongoose");
-      const isValidObjectId = mongoose.Types.ObjectId.isValid(userId);
-      
-      if (isValidObjectId) {
-        const User = require("../models/User");
-        const user = await User.findById(userId);
+    console.log("[AUTH] Decoded JWT:", decoded);
 
-        if (user) {
-          req.user = user;
-          req.userId = userId;
-          return next();
-        }
-      } else {
-        // userId is not a valid MongoDB ObjectId (likely a Prisma integer ID)
-        // Skip MongoDB lookup and try Prisma instead
-      }
-    } catch (mongoError) {
-      // Only log if it's not a cast error (expected for non-ObjectId strings)
-      if (!mongoError.message.includes("Cast to ObjectId")) {
-        console.warn("[G_AUTH] MongoDB user lookup failed:", mongoError.message);
-      }
-    }
+    /* ---------------------------------
+       3️⃣ AUTH USER ID (for authorization)
+       → Comes from JWT
+    ---------------------------------- */
+    const authUserId = Number(decoded.user_id);
 
-    // 5. If MongoDB user not found, try Prisma (Astroraag system)
-    try {
-      const { PrismaClient } = require("@prisma/client");
-      const prisma = new PrismaClient();
-
-      // Try sso_login table (Astroraag)
-      const astroraagUser = await prisma.sso_login.findUnique({
-        where: { id: parseInt(userId) },
-        select: {
-          id: true,
-          parentAccountId: true,
-          name: true,
-          email: true,
-          mobile_no: true,
-          account_status: true,
-        },
+    if (!Number.isInteger(authUserId)) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid auth user ID in token"
       });
-
-      if (astroraagUser) {
-        req.user = {
-          _id: astroraagUser.parentAccountId || astroraagUser.id.toString(),
-          id: astroraagUser.id,
-          name: astroraagUser.name,
-          email: astroraagUser.email,
-          mobile: astroraagUser.mobile_no,
-          isAstroraagUser: true,
-        };
-        req.userId = userId;
-        await prisma.$disconnect();
-        return next();
-      }
-
-      await prisma.$disconnect();
-    } catch (prismaError) {
-      console.warn("[G_AUTH] Prisma user lookup failed:", prismaError.message);
     }
 
-    // 6. If no user found in either system, return error
-    return res.status(401).json({
-      success: false,
-      message: "Invalid token. User not found."
+    console.log("[AUTH] authUserId (JWT):", authUserId);
+
+    /* ---------------------------------
+       4️⃣ MAP TO BUSINESS USER (SSO LOGIN)
+       → THIS IS INTENTIONAL
+       → 393 (auth) → 321 (user data)
+    ---------------------------------- */
+    const ssoUser = await prisma.sso_login.findUnique({
+      where: { parentAccountId: String(authUserId) },
+      select: {
+        id: true,              // 🔥 321 → USED EVERYWHERE ELSE
+        name: true,
+        email: true,
+        account_status: true
+      }
     });
 
-  } catch (error) {
-    console.error("[G_AUTH] Authentication error:", error);
+    if (!ssoUser) {
+      return res.status(401).json({
+        success: false,
+        message: "Mapped user not found in SSO system"
+      });
+    }
+
+    if (ssoUser.account_status !== "active") {
+      return res.status(403).json({
+        success: false,
+        message: "User account is not active"
+      });
+    }
+
+    /* ---------------------------------
+       5️⃣ Attach CONTEXT (VERY IMPORTANT)
+    ---------------------------------- */
+    req.authUserId = authUserId; // 🔐 for authorization / audit
+    req.userId = ssoUser.id;     // 📊 for ALL data operations (kundali, chat, tokens)
+
+    req.user = {
+      id: ssoUser.id,
+      name: ssoUser.name,
+      email: ssoUser.email
+    };
+
+    console.log("[AUTH] Auth context resolved →", {
+      authUserId: req.authUserId,
+      userId: req.userId
+    });
+
+    next();
+
+  } catch (err) {
+    console.error("[AUTH] Fatal authentication error:", err);
     return res.status(500).json({
       success: false,
-      message: "Authentication failed: " + (error.message || "Internal server error"),
+      message: "Authentication failed"
     });
   }
 };

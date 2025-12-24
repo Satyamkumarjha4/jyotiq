@@ -1,4 +1,6 @@
 // Enhanced AuthService with automatic token expiration handling and forgot password
+import { API_BASE_URL } from '../config';
+
 class AuthService {
   constructor() {
     this.baseURL = 'https://app.astroraag.com';
@@ -178,7 +180,7 @@ class AuthService {
       // 2. Try local login
       let localLogin;
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/login`, {
+        const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(credentials),
@@ -195,7 +197,7 @@ class AuthService {
 
       // 3. If local login fails, register locally
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/register`, {
+        const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -301,7 +303,7 @@ class AuthService {
       if (data.status === 0) {
         // 2. Update password in local backend if user exists there
         try {
-          const localUpdateResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/update-password`, {
+          const localUpdateResponse = await fetch(`${API_BASE_URL}/api/auth/update-password`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -338,7 +340,7 @@ class AuthService {
       }
 
       // 1. Change password on local backend first (with current password verification)
-      const localResponse = await fetch(`${import.meta.env.VITE_API_BASE_URL}/api/auth/change-password`, {
+      const localResponse = await fetch(`${API_BASE_URL}/api/auth/change-password`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

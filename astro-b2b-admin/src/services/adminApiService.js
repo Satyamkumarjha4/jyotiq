@@ -27,8 +27,28 @@ class AdminApiService {
       const response = await fetch(url, config);
       
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || `HTTP ${response.status}: ${response.statusText}`);
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.message || `HTTP ${response.status}: ${response.statusText}`);
+        }
+        const text = await response.text().catch(() => '');
+        throw new Error(
+          `Non-JSON response from API (HTTP ${response.status}). ` +
+          `This usually means API_BASE_URL is pointing to the frontend instead of backend. ` +
+          `Set VITE_API_BASE_URL to your backend (e.g. http://localhost:3000) or use Vite proxy. ` +
+          `Preview: ${text.slice(0, 60)}`
+        );
+      }
+
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const text = await response.text().catch(() => '');
+        throw new Error(
+          `Non-JSON response from API. ` +
+          `This usually means API_BASE_URL is wrong (frontend HTML instead of backend JSON). ` +
+          `Preview: ${text.slice(0, 60)}`
+        );
       }
 
       return await response.json();

@@ -1,15 +1,31 @@
 // models/TokenAudit.js
 const mongoose = require("mongoose");
-const Schema = mongoose.Schema;
 
-const TokenAuditSchema = new Schema({
+const TokenAuditSchema = new mongoose.Schema({
   userId: { type: String, required: true, index: true },
-  delta: { type: Number, required: true },
-  reason: String,
-  referenceId: String,
+
+  delta: { type: Number, required: true }, // +1 / -1
+
+  reason: {
+    type: String,
+    enum: ["llm_usage", "llm_refund", "wallet_purchase", "admin_credit"]
+  },
+
+  referenceId: String, // sessionId / orderId
+
   balanceBefore: Number,
   balanceAfter: Number,
-  metadata: Schema.Types.Mixed,
-}, { timestamps: { createdAt: true, updatedAt: false } });
 
-module.exports = mongoose.models.TokenAudit || mongoose.model("TokenAudit", TokenAuditSchema);
+  idempotencyKey: {
+    type: String,
+    index: true
+  }
+
+}, { timestamps: { createdAt: true } });
+
+TokenAuditSchema.index(
+  { userId: 1, idempotencyKey: 1 },
+  { unique: true, sparse: true }
+);
+
+module.exports = mongoose.model("TokenAudit", TokenAuditSchema);

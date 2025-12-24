@@ -2,6 +2,7 @@
 const TokenWallet = require("../models/S_TokenWallet");
 const TokenAudit = require("../models/S_TokenAudit");
 const OperationLog = require("../models/S_OperationLog");
+const { addTokens, getTokenBalance } = require("../services/S_deductToken");
 
 // ⛽ CREDIT TOKENS (add tokens to wallet)
 module.exports.creditTokens = async (req, res, next) => {
@@ -9,34 +10,33 @@ module.exports.creditTokens = async (req, res, next) => {
     const { userId, amount, reason, referenceId } = req.body;
     if (!userId || !amount) return res.status(400).json({ error: "userId and amount are required" });
 
-    // Add tokens (create wallet if not exists)
-    const updatedWallet = await TokenWallet.findOneAndUpdate(
-      { userId },
-      { $inc: { balance: amount } },
-      { new: true, upsert: true }
-    );
+    const incAmount = Math.floor(Number(amount));
+    if (!Number.isFinite(incAmount) || incAmount <= 0) {
+      return res.status(400).json({ error: "INVALID_AMOUNT" });
+    }
 
-    // Audit entry
-    await TokenAudit.create({
-      userId,
-      delta: amount,
+    const result = await addTokens(userId.toString(), incAmount, {
       reason: reason || "credit",
       referenceId: referenceId || null,
-      balanceAfter: updatedWallet.balance,
+      metadata: { source: "manual_credit" }
     });
+
+    const wallet = await TokenWallet.findOne({ userId: userId.toString() });
 
     // Log
     await OperationLog.create({
       sessionId: null,
       event: "credit_tokens",
       level: "info",
-      message: `Credited ${amount} tokens`,
-      meta: { userId, amount },
+      message: `Credited ${incAmount} tokens`,
+      meta: { userId, amount: incAmount },
     });
 
     return res.json({
       success: true,
-      wallet: updatedWallet,
+      wallet,
+      balanceBefore: result.balanceBefore,
+      balanceAfter: result.balanceAfter
     });
   } catch (err) {
     next(err);
@@ -49,24 +49,36 @@ module.exports.debitTokens = async (req, res, next) => {
     const { userId, amount, reason, referenceId } = req.body;
     if (!userId || !amount) return res.status(400).json({ error: "userId and amount are required" });
 
-    // Deduct tokens only if balance >= amount (atomic)
+    const decAmount = Math.floor(Number(amount));
+    if (!Number.isFinite(decAmount) || decAmount <= 0) {
+      return res.status(400).json({ error: "INVALID_AMOUNT" });
+    }
+
+    // For compatibility with existing endpoints, support multi-token debits.
+    // Use a single atomic update to ensure balance cannot go negative.
+    const normalizedUserId = userId.toString();
     const updatedWallet = await TokenWallet.findOneAndUpdate(
-      { userId, balance: { $gte: amount } },
-      { $inc: { balance: -amount } },
-      { new: true }
+      { userId: normalizedUserId, balance: { $gte: decAmount } },
+      { $inc: { balance: -decAmount } },
+      { new: true, runValidators: true }
     );
 
     if (!updatedWallet) {
-      return res.status(400).json({ error: "INSUFFICIENT_BALANCE" });
+      const wallet = await TokenWallet.findOne({ userId: normalizedUserId });
+      return res.status(400).json({ error: "INSUFFICIENT_BALANCE", balance: wallet?.balance ?? 0 });
     }
 
-    // Audit entry
+    const balanceAfter = updatedWallet.balance;
+    const balanceBefore = balanceAfter + decAmount;
+
     await TokenAudit.create({
-      userId,
-      delta: -amount,
+      userId: normalizedUserId,
+      delta: -decAmount,
       reason: reason || "debit",
       referenceId: referenceId || null,
-      balanceAfter: updatedWallet.balance,
+      balanceBefore,
+      balanceAfter,
+      metadata: { source: "manual_debit" }
     });
 
     // Log
@@ -81,6 +93,8 @@ module.exports.debitTokens = async (req, res, next) => {
     return res.json({
       success: true,
       wallet: updatedWallet,
+      balanceBefore,
+      balanceAfter
     });
   } catch (err) {
     next(err);
@@ -97,6 +111,15 @@ module.exports.getWallet = async (req, res, next) => {
         error: "USER_ID_REQUIRED",
         message: "userId required in URL params"
       });
+    }
+
+    // Only allow fetching own wallet
+    const authUserId =
+      req.userId?.toString() ||
+      req.user?.id?.toString() ||
+      req.user?._id?.toString();
+    if (!authUserId || authUserId !== userId.toString()) {
+      return res.status(403).json({ success: false, error: "UNAUTHORIZED" });
     }
 
     let wallet = await TokenWallet.findOne({ userId });
@@ -135,19 +158,14 @@ module.exports.getCurrentUserBalance = async (req, res, next) => {
       });
     }
 
-    let wallet = await TokenWallet.findOne({ userId });
-
-    if (!wallet) {
-      // Auto-create wallet with 0 balance
-      wallet = await TokenWallet.create({ userId, balance: 0, currency: "tokens" });
-    }
+    const balanceInfo = await getTokenBalance(userId);
 
     return res.json({
       success: true,
-      balance: wallet.balance,
-      currency: wallet.currency,
-      userId: wallet.userId,
-      updatedAt: wallet.updatedAt,
+      balance: balanceInfo.balance,
+      currency: balanceInfo.currency,
+      userId: balanceInfo.userId,
+      updatedAt: balanceInfo.updatedAt,
     });
   } catch (err) {
     console.error("[TOKEN] Get current user balance error:", err);
@@ -160,6 +178,15 @@ module.exports.getTokenAudit = async (req, res, next) => {
   try {
     const { userId } = req.params;
     if (!userId) return res.status(400).json({ error: "userId required" });
+
+    // Only allow fetching own audit
+    const authUserId =
+      req.userId?.toString() ||
+      req.user?.id?.toString() ||
+      req.user?._id?.toString();
+    if (!authUserId || authUserId !== userId.toString()) {
+      return res.status(403).json({ success: false, error: "UNAUTHORIZED" });
+    }
 
     const limit = parseInt(req.query.limit || "50", 10);
 

@@ -70,3 +70,4 @@ Or set it as an environment variable:
 export JWT_SECRET_KEY='django-insecure-=cldztbc4jg&xl0!x673!*v2_=p$$eu)=7*f#d0#zs$44xx-h^'
 ```
 
+

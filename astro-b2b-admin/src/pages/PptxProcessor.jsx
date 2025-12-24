@@ -20,6 +20,7 @@ import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import axios from 'axios';
 import io from 'socket.io-client';
+import { API_BASE_URL } from '../config';
 
 const PptxProcessor = () => {
   const [files, setFiles] = useState([]);
@@ -44,11 +45,14 @@ const PptxProcessor = () => {
     }
   });
   
-  const apiurl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
+  const apiurl = API_BASE_URL;
 
   // Setup socket connection
   useEffect(() => {
-    const socketConnection = io(apiurl);
+    const socketConnection = io(apiurl, {
+      transports: ['websocket', 'polling'],
+      auth: { token: localStorage.getItem('local_token') || '' }
+    });
     setSocket(socketConnection);
 
     socketConnection.on('processing-progress', (progressData) => {

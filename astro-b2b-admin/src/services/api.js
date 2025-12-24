@@ -1,16 +1,32 @@
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
 // You can change the baseURL to match your backend API endpoint
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api',
-  headers: {
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${localStorage.getItem('local_token') || ''}`
-  }
+  baseURL: API_BASE_URL,
+  headers: { 'Content-Type': 'application/json' }
 });
 
-// Optional: Add interceptors for auth or error handling
-// api.interceptors.request.use(config => { ... });
-// api.interceptors.response.use(response => response, error => { ... });
+// Attach latest token on every request
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('local_token') || '';
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Basic auth failure handling (don’t loop-refresh here; just surface)
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401) {
+      // Optionally, you can redirect to login from a centralized place
+      // window.location.href = '/login';
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default api;

@@ -9,5 +9,13 @@ router.get("/:sessionId/messages",g_authenticate, chatController.getMessages);
 
 // send message (STREAMING)
 router.post("/:sessionId/message",g_authenticate, chatController.sendMessage);
+router.get("/test-token", (req, res) => {
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.split(" ")[1];
+
+  res.json({
+    token
+  });
+});
 
 module.exports = router;

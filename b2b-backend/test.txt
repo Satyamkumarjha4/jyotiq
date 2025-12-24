@@ -1,0 +1,8 @@
+curl -v -X POST http://localhost:3000/api/new/session/create \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzY2OTkyMTU3LCJpYXQiOjE3NjY1NjAxNTcsImp0aSI6IjcwODdkODA2ZmVlNTRjMjY4NGY5ZGRmYzVkMTY0N2I4IiwidXNlcl9pZCI6IjM5MyIsInJvbGUiOiJ1c2VyIiwidXNlcl9lbWFpbCI6ImtodXNoYm9vLnZlcm1hQGFzdHJvcmFhZy5jb20iLCJ1c2VyX21vYmlsZSI6Ijc3ODA4NzE5NzAifQ.psjqMJq8WB01S-GjnVG3r3jhgT2VhQ9e4nMGCSkEu8M
+" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "category": "love",
+    "title": "Test Session"
+  }'

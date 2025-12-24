@@ -95,3 +95,4 @@ checkUser(userId)
     process.exit(1);
   });
 
+

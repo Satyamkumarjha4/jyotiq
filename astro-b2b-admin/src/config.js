@@ -1,5 +1,12 @@
 // Environment configuration for B2B Admin app
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
+const DEFAULT_ORIGIN =
+  typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : "http://localhost:3000";
+
+// In dev, prefer same-origin and rely on Vite proxy for /api + /socket.io.
+// In prod, set VITE_API_BASE_URL to your backend (or keep same-origin behind a reverse proxy).
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || DEFAULT_ORIGIN;
 
 // Admin app configuration
 export const ADMIN_CONFIG = {
@@ -9,6 +16,15 @@ export const ADMIN_CONFIG = {
   // Dashboard refresh intervals (in milliseconds)
   DASHBOARD_REFRESH_INTERVAL: 30000, // 30 seconds
   ANALYTICS_REFRESH_INTERVAL: 60000, // 1 minute
+
+  // Realtime dashboard updates (Socket.IO + polling fallback)
+  REALTIME: {
+    ENABLED: true,
+    // Debounce bursty events into a single refresh
+    REFRESH_DEBOUNCE_MS: 1200,
+    // Extra safety polling even when socket is connected
+    FALLBACK_POLL_MS: 30000
+  },
   
   // Pagination defaults
   DEFAULT_PAGE_SIZE: 25,

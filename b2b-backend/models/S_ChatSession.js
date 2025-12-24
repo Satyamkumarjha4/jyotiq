@@ -1,32 +1,38 @@
-// models/ChatSession.js
 const mongoose = require("mongoose");
-const Schema = mongoose.Schema;
 
-const ChatSessionSchema = new Schema({
-  userId: { type: String, required: true, index: true },
+const ChatSessionSchema = new mongoose.Schema({
+  userId: {
+    type: Number, // ✅ sso_login.id ONLY
+    required: true,
+    index: true
+  },
 
-  // Removed kundliId entirely
+  category: {
+    type: String,
+    enum: ["general", "career", "love", "health", "wealth", "travel"],
+    required: true
+  },
 
-  title: { type: String },
+  title: String,
 
   kundliSnapshot: {
     summary: String,
-    essentials: Schema.Types.Mixed,
-    generatedAt: Date,
+    essentials: Object,
+    charts: Object,
+    generatedAt: Date
   },
 
   modelConfig: {
     modelName: String,
     temperature: Number,
-    maxTokens: Number,
+    maxTokens: Number
   },
 
   status: {
     type: String,
-    enum: ["active", "closed", "archived"],
+    enum: ["active", "archived"],
     default: "active"
-  },
+  }
 }, { timestamps: true });
 
-
-module.exports = mongoose.models.ChatSession || mongoose.model("ChatSession", ChatSessionSchema);
+module.exports = mongoose.model("S_ChatSession", ChatSessionSchema);

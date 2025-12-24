@@ -51,12 +51,15 @@ import {
 } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { ADMIN_CONFIG } from '../../config';
+import { getRealtimeSocket } from '../../services/realtimeService';
 
 const AdminReviewDashboard = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState(0);
+  const [socketConnected, setSocketConnected] = useState(false);
   
   // Data states
   const [users, setUsers] = useState([]);
@@ -80,6 +83,68 @@ const AdminReviewDashboard = () => {
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  // Realtime refresh via operation logs + polling fallback
+  useEffect(() => {
+    const pollMs = ADMIN_CONFIG.REALTIME?.FALLBACK_POLL_MS || 30000;
+    const debounceMs = ADMIN_CONFIG.REALTIME?.REFRESH_DEBOUNCE_MS || 1200;
+    let t = null;
+
+    const refreshCurrent = () => {
+      // Refresh analytics + current tab data
+      fetchDashboardData();
+      if (activeTab === 0) fetchUsers();
+      else if (activeTab === 1) fetchChatReviews();
+      else if (activeTab === 2) fetchProcessReviews();
+    };
+
+    const schedule = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(refreshCurrent, debounceMs);
+    };
+
+    const interval = setInterval(refreshCurrent, pollMs);
+
+    if (ADMIN_CONFIG.REALTIME?.ENABLED) {
+      const socket = getRealtimeSocket();
+      const onConnect = () => setSocketConnected(true);
+      const onDisconnect = () => setSocketConnected(false);
+      const onOpLog = (payload) => {
+        const evt = payload?.event;
+        if (!evt) return;
+        if (
+          evt === 'session_created' ||
+          evt === 'user_message' ||
+          evt === 'assistant_message_saved' ||
+          evt === 'token_deduct' ||
+          evt === 'credit_tokens' ||
+          evt === 'debit_tokens'
+        ) {
+          schedule();
+        }
+      };
+
+      socket.on('connect', onConnect);
+      socket.on('disconnect', onDisconnect);
+      socket.on('operation_log', onOpLog);
+
+      // initial status
+      setSocketConnected(socket.connected);
+
+      return () => {
+        clearInterval(interval);
+        if (t) clearTimeout(t);
+        socket.off('connect', onConnect);
+        socket.off('disconnect', onDisconnect);
+        socket.off('operation_log', onOpLog);
+      };
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (t) clearTimeout(t);
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     if (activeTab === 0) fetchUsers();
