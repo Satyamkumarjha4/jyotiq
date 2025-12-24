@@ -1,54 +1,19 @@
-// utils/S_snapshotBuilder.js
-
-function cleanPlanet(p) {
-  return {
-    name: p.name,
-    sign: p.sign,
-    house: p.house,
-    position: p.position,
-    nakshatra: p.nakshatra,
-  };
-}
-
-function detectAscendant(py) {
-  if (!py?.data?.birth_chart?.ascendant) return "Unknown";
-
-  const raw = py.data.birth_chart.ascendant;
-
-  if (typeof raw === "string") return raw;
-
-  if (typeof raw.sign === "string") return raw.sign;
-
-  return "Unknown";
-}
-
-function detectSun(py) {
-  const planets = py?.data?.birth_chart?.planets || [];
-  const sun = planets.find((p) => p.name === "Sun");
-  return sun?.sign || "Unknown";
-}
-
-function detectMoon(py) {
-  const planets = py?.data?.birth_chart?.planets || [];
-  const moon = planets.find((p) => p.name === "Moon");
-  return moon?.sign || "Unknown";
-}
-
-function buildSnapshot(pyhora) {
-  const asc = detectAscendant(pyhora);
-  const sun = detectSun(pyhora);
-  const moon = detectMoon(pyhora);
+function buildSnapshot(rawCharts, category) {
+  console.log("🔧 BUILDING SNAPSHOT FOR CATEGORY:", category);
 
   return {
-    short: `Ascendant ${asc}, Sun in ${sun}, Moon in ${moon}`,
-
+    summary: `Kundali snapshot for ${category} discussion`,
     essentials: {
-      ascendant: asc,
-      sunSign: sun,
-      moonSign: moon,
+      ascendant: rawCharts.birth_chart.ascendant,
+      planets: rawCharts.birth_chart.planets.map(p => ({
+        name: p.name,
+        sign: p.sign,
+        house: p.house,
+        nakshatra: p.nakshatra
+      })),
+      charaKarakas: rawCharts.birth_chart.chara_karakas
     },
-
-    fullCharts: pyhora.data || {},
+    charts: rawCharts.divisional_charts || {},
   };
 }
 
