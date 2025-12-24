@@ -19,7 +19,7 @@ class WalletService {
     }
 
     return prisma.wallet.update({
-      where: { id: Number(userId) },
+      where: { SSOLoginId: Number(userId) },
       data: {
         wallet_balance: { decrement: amount }
       }
@@ -28,7 +28,7 @@ class WalletService {
 
   async credit(userId, amount) {
     return prisma.wallet.update({
-      where: { id: Number(userId) },
+      where: { SSOLoginId: Number(userId) },
       data: {
         wallet_balance: { increment: amount }
       }

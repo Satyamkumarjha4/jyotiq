@@ -1,8 +1,9 @@
 const router = require('express').Router();
-const { authenticate } = require('../middleware/auth');
+const {g_authenticate } = require('../middleware/g_middleware');
+
 const controller = require('../controllers/billing.controller');
 
-router.use(authenticate);
+router.use(g_authenticate);
 
 router.post('/buy', controller.buyTokens);
 

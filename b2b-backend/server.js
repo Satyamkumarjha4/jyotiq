@@ -181,7 +181,10 @@ app.use("/api/token", tokenRoutes);
 app.use("/api/new/session", SsessionRoutes);
 app.use("/api/new/chat", SchatRoutes);
 app.use("/api/new/logs", SlogRoutes);
-app.use("/api/new/token", StokenRoutes);
+// app.use("/api/new/token", StokenRoutes);
+app.use('/api/tokens', require('./routes/token.routes'));
+app.use('/api/billing', require('./routes/billing.routes'));
+
 
 app.use("/api/kundli", testDataRoutes);
 
